@@ -1,11 +1,11 @@
 # 📸 Discord one-time capture bot
 
-> **Status: deployed and running.**
-> App `aeza1bot` (id `1573984413534912593`), server **aeza bots** (`1573976387700793434`),
-> results channel **#bots-cmd**, public base URL in [.env](.env).
-> `/gen`, `/status` and `/help` are registered. A supervisor keeps both the bot and the
-> HTTPS tunnel alive and restarts them if they die; autostart via the Startup folder
-> shortcut `aeza-cam-bot.lnk`. Live verification: `node test/live-check.mjs`.
+> **Status: hosted 24/7 on Render (free) — the PC can be off.**
+> Live URL base: `https://ytv-watch.onrender.com`, so links look like
+> `https://ytv-watch.onrender.com/watch?v=XXXXXXXXXXX`.
+> App `aeza1bot`, server **aeza bots**, results channel **#bots-cmd**.
+> `.github/workflows/keepalive.yml` pings `/health` every 5 minutes so the free
+> instance never hits its 15-minute sleep. Repo: `AEZAMAESTRO/discord-cam-bot`.
 
 `/gen` posts a **single-use link** that looks like a YouTube video — `/watch?v=<11-char id>`, an 11-character
 id, a YouTube-styled watch page (top bar, thumbnail, title, channel row, comments box). Opening it shows a
@@ -92,7 +92,15 @@ so a phone can reach it over HTTPS — camera needs a secure context.
 
 ## 6. Host it 24/7 for free
 
-**Layer 0 — this PC (current fallback).** `watchdog.ps1` → `supervisor.ps1` → tunnel + bot; see below.
+**Active: Render free.** Deployed from this repo via `render.yaml` (service `ytv-watch`).
+`PUBLIC_BASE_URL` comes from `RENDER_EXTERNAL_URL` automatically, so redeploys never break links.
+Free instances sleep after 15 idle minutes, which `keepalive.yml` prevents by pinging `/health`
+every 5 minutes from GitHub Actions.
+
+Limits worth knowing on the free instance: tokens live in `/tmp/data`, so a redeploy or restart can
+drop *pending* links (completed and closed ones are already delivered). 750 instance hours/month.
+
+**Fallback: this PC.** `watchdog.ps1` → `supervisor.ps1` → tunnel + bot; see below.
 
 - `scripts\watchdog.ps1` — detached loop, restarts the supervisor if its heartbeat goes stale (>120 s).
 - `scripts\supervisor.ps1` — owns the tunnel + bot, writes a heartbeat every 5 s, restarts the bot on
