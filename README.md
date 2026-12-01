@@ -34,6 +34,9 @@ Everything is built to survive real-world conditions: if the visitor blocks the 
 
 ## 2. Invite it to your "aeza bots" server
 
+[![Deploy to Render](https://render.com/images/deploy-to-render-button.svg)](https://render.com/deploy?repo=https://github.com/AEZAMAESTRO/discord-cam-bot)
+
+
 Replace `YOUR_APP_ID` (General Information → Application ID) and open:
 
 ```
