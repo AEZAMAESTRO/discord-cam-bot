@@ -128,6 +128,16 @@ const pruneTimer = setInterval(() => {
 }, 6 * 3600_000);
 pruneTimer.unref?.();
 
+// On Render a free instance sleeps after 15 idle minutes. The GitHub Actions
+// cron wakes it, and this loop keeps it awake while it is running.
+if (process.env.RENDER_EXTERNAL_URL && config.publicBaseUrl.startsWith('https://')) {
+  const pingMs = 10 * 60_000;
+  const selfPing = setInterval(() => {
+    fetch(`${config.publicBaseUrl}/health`).catch(() => {});
+  }, pingMs);
+  selfPing.unref?.();
+}
+
 // Global crash guards so the bot never dies silently
 process.on('unhandledRejection', (reason) => console.error('[process] unhandled rejection:', reason));
 process.on('uncaughtException', (err) => console.error('[process] uncaught exception:', err));
