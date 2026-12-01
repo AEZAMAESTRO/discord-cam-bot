@@ -1,0 +1,26 @@
+services:
+  - type: web
+    name: ytv-watch
+    runtime: node
+    plan: free
+    region: frankfurt
+    buildCommand: npm ci --omit=dev
+    startCommand: node src/index.js
+    healthCheckPath: /health
+    autoDeploy: true
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      - key: DISCORD_TOKEN
+        sync: false
+      - key: DISCORD_GUILD_ID
+        value: "1573976387700793434"
+      # PUBLIC_BASE_URL is taken from RENDER_EXTERNAL_URL automatically
+      - key: DATA_DIR
+        value: /tmp/data
+      - key: ENABLE_VIDEO_CLIP
+        value: "true"
+      - key: ENABLE_DEV_TOKENS
+        value: "false"
+      - key: LINK_TTL_MINUTES
+        value: "1440"

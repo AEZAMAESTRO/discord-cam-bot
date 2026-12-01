@@ -1,0 +1,25 @@
+{
+  "name": "discord-cam-bot",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Discord bot that generates single-use links which capture front+back camera photos, GPS, and a deep device fingerprint.",
+  "type": "module",
+  "main": "src/index.js",
+  "engines": {
+    "node": ">=18.17"
+  },
+  "scripts": {
+    "start": "node src/index.js",
+    "dev": "node --watch src/index.js",
+    "register": "node src/register-commands.js",
+    "test": "node test/local-test.mjs",
+    "test:browser": "node test/browser-test.mjs",
+    "preview": "node test/preview-report.mjs"
+  },
+  "dependencies": {
+    "cookie-parser": "^1.4.7",
+    "discord.js": "^14.16.3",
+    "dotenv": "^16.4.7",
+    "express": "^4.21.2"
+  }
+}
