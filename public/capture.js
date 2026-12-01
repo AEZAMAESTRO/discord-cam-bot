@@ -493,7 +493,6 @@
     running = true;
 
     els.captcha.hidden = true;
-    els.steps.style.display = 'block';
     els.spin.hidden = false;
     els.done.hidden = true;
     els.fail.hidden = true;
@@ -586,7 +585,6 @@
 
       els.player.classList.remove('playing');
       els.spin.hidden = true;
-      els.steps.style.display = 'none';
       say('');
       els.done.hidden = false;
       finishAndGo('Verification complete. Opening YouTube…');
