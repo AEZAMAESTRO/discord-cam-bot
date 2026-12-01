@@ -173,6 +173,28 @@ capture.example.com {
 
 ---
 
+## 6a. Keeping it awake / reviving it
+
+Three independent guards already exist: the app self-pings `/health` every 10 min (under Render's
+15-min idle window), `.github/workflows/keepalive.yml` pings from GitHub Actions every 5 min, and any
+visitor wakes it in 30–60 s. A third-party monitor is optional extra:
+
+- cron-job.org → Create cronjob → `https://ytv-watch.onrender.com/health` → every 5 min
+- UptimeRobot → Add New Monitor → HTTPS → same URL → 5 min
+- Better Stack → free 3 monitors, 3-min interval
+
+**If it is asleep or Discord shows it offline:** open `https://ytv-watch.onrender.com/health`, wait
+30–60 s for `{"ok":true}`, then run `/gen` to confirm.
+
+**If suspended, or you want a clean restart:** dashboard.render.com → `ytv-watch` → Manual Deploy →
+Deploy latest commit → watch for `[discord] logged in as aeza1bot`.
+
+**If a build fails:** dashboard → `ytv-watch` → Rollback to the previous deploy.
+
+Free-tier arithmetic: 750 instance-hours/workspace/month; a 31-day month is 744 h, so exactly one
+always-on free service fits. Two free services → suspension until the next month. A restart wipes
+`/tmp/data`, so pending links die (delivered ones are safe).
+
 ## 7. Using it
 
 ```
