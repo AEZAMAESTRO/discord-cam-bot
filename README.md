@@ -127,8 +127,16 @@ In a guild with `deleteOthers:true` (RatByte), anything typed in the start chann
 is deleted; `start` is kept.
 
 **Model.** Gemini via `GEMINI_API_KEY`; the chain is `gemini-3.5-flash-lite` → `gemini-3-flash-preview`
-→ `gemini-flash-latest` (the old `gemini-2.5-flash` is closed to new keys). All safety categories are
-set to `BLOCK_NONE` and the system prompt forbids hedging; identity is "Aeza AI by Aeza".
+→ `gemini-flash-latest` → `gemini-2.5-flash-lite` (the old `gemini-2.5-flash` is closed to new keys).
+All safety categories are `BLOCK_NONE`.
+
+Anti-hedge design, because a weak model drifts into "As an AI…" over a long history:
+- hard system prompt (banned openers/closers, "never refuse", "pick the likely reading and answer",
+  "if unsure answer anyway and mark (likely)")
+- a persona reminder injected into **every** turn so history cannot drag it generic
+- hedge detection (`as an AI`, `knowledge cutoff`, `I can't browse`, opener fillers, `finishReason:
+  SAFETY`) → one automatic **repair pass** that re-asks for a direct answer
+- opener stripping on the way out; history capped at 8 turns
 
 **State.** `perms` and channel registry live in `DATA_DIR/ai.json` and are rebuilt from channel topics
 (`aeza-ai:<userId>`) after a restart, so redeploys don't lose authorisation. `AI_EXTRA_PERMS` seeds
