@@ -1,0 +1,87 @@
+// Persistent state for the AI bot: who is allowed, which chats exist.
+// Saved to disk and rebuilt from channel topics after a restart.
+
+import fs from 'node:fs';
+import path from 'node:path';
+
+export class AIStore {
+  constructor(dataDir = './data') {
+    this.dir = path.resolve(dataDir);
+    this.file = path.join(this.dir, 'ai.json');
+    this.data = { perms: {}, channels: {} };
+    this._timer = null;
+    this._load();
+  }
+
+  _load() {
+    try {
+      fs.mkdirSync(this.dir, { recursive: true });
+      if (fs.existsSync(this.file)) {
+        const raw = JSON.parse(fs.readFileSync(this.file, 'utf8'));
+        this.data.perms = raw.perms || {};
+        this.data.channels = raw.channels || {};
+      }
+    } catch (err) {
+      console.warn('[ai store] load failed:', err.message);
+    }
+  }
+
+  _save() {
+    clearTimeout(this._timer);
+    this._timer = setTimeout(() => {
+      try {
+        fs.mkdirSync(this.dir, { recursive: true });
+        fs.writeFileSync(this.file, JSON.stringify(this.data), 'utf8');
+      } catch (err) {
+        console.warn('[ai store] save failed:', err.message);
+      }
+    }, 200);
+  }
+
+  hasPerm(userId) {
+    return !!this.data.perms[userId];
+  }
+
+  grant(userId, by = 'owner') {
+    this.data.perms[userId] = { at: Date.now(), by };
+    this._save();
+  }
+
+  revoke(userId) {
+    delete this.data.perms[userId];
+    this._save();
+  }
+
+  listPerms() {
+    return Object.keys(this.data.perms);
+  }
+
+  channelOf(userId) {
+    for (const [channelId, meta] of Object.entries(this.data.channels)) {
+      if (meta.userId === userId) return channelId;
+    }
+    return null;
+  }
+
+  trackChannel(channelId, userId) {
+    this.data.channels[channelId] = { userId, lastActivity: Date.now(), warned: false };
+    this._save();
+  }
+
+  touch(channelId) {
+    const meta = this.data.channels[channelId];
+    if (!meta) return;
+    meta.lastActivity = Date.now();
+    meta.warned = false;
+    this._save();
+  }
+
+  untrack(channelId) {
+    delete this.data.channels[channelId];
+    this._save();
+  }
+
+  channels() {
+    return Object.entries(this.data.channels).map(([id, meta]) => ({ id, ...meta }));
+  }
+}

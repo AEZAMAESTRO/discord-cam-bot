@@ -1,0 +1,10 @@
+import 'dotenv/config';
+import { Client, GatewayIntentBits } from 'discord.js';
+const c = new Client({ intents: [GatewayIntentBits.Guilds] });
+await c.login('${process.env.AI_BOT_TOKEN}');
+const g = await c.guilds.fetch('1573976387700793434');
+console.log('roles cache size:', g.roles.cache.size);
+console.log('everyone:', g.roles.everyone ? g.roles.everyone.id : 'UNDEFINED');
+console.log('channels cache:', g.channels.cache.size);
+console.log('me perms:', g.members.me ? 'have me' : 'no me');
+await c.destroy();

@@ -169,3 +169,14 @@ if (config.token) {
   client.on(Events.ShardReconnecting, () => console.log('[discord] shard reconnecting…'));
   client.on(Events.ShardResume, (id, replayed) => console.log(`[discord] shard ${id} resumed (${replayed} events replayed)`));
 }
+
+// ---------------------------------------------------------------- second bot
+// Aeza AI runs as a second client in the same process, so it shares the one
+// free Render instance instead of consuming another 750-hour slot.
+if (process.env.AI_BOT_TOKEN) {
+  const { startAIBot } = await import('./ai/bot.js');
+  startAIBot({ dataDir: config.dataDir })
+    .catch((err) => console.error('[ai] failed to start:', err.message));
+} else {
+  console.log('[ai] AI_BOT_TOKEN not set, second bot disabled');
+}
