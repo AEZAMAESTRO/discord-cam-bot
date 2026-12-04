@@ -1,0 +1,13 @@
+import 'dotenv/config';
+import { Client, GatewayIntentBits, PermissionsBitField } from 'discord.js';
+const c = new Client({ intents: [GatewayIntentBits.Guilds] });
+await c.login(`${process.env.AI_BOT_TOKEN}`);
+const g = await c.guilds.fetch('1573976387700793434');
+await g.roles.fetch(); await g.channels.fetch();
+const ch = g.channels.cache.get('1578401242139459655');
+const me = await g.members.fetchMe();
+const p = ch.permissionsFor(me);
+console.log('bitfield', p.bitfield, 'has256', (p.bitfield & 256n) === 256n, 'has64', (p.bitfield & 64n) === 64n);
+const role = g.roles.cache.get('1577711842552316087');
+console.log('role bits', role?.permissions?.bitfield, 'role has256', (role.permissions.bitfield & 256n) === 256n);
+await c.destroy();

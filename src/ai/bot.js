@@ -109,7 +109,7 @@ export async function startAIBot({ dataDir = './data' } = {}) {
     const overwrites = [
       { id: everyoneId, type: OverwriteType.Role, deny: ['ViewChannel'] },
       { id: user.id, type: OverwriteType.Member, allow: [...allow, 'AddReactions'] },
-      { id: client.user.id, type: OverwriteType.Member, allow: [...allow, 'AddReactions', 'ManageMessages'] },
+      { id: client.user.id, type: OverwriteType.Member, allow: [...allow, 'AddReactions'] },
     ];
     if (OWNER_ID && OWNER_ID !== user.id) {
       overwrites.push({ id: OWNER_ID, type: OverwriteType.Member, allow });

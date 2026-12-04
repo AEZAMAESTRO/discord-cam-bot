@@ -53,7 +53,8 @@ if (cmd === 'goto') {
     const el = document.querySelector(${JSON.stringify(a)});
     if (!el) return 'not found';
     el.focus();
-    el.value = ${JSON.stringify(b)};
+    const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set;
+    setter.call(el, ${JSON.stringify(b)});
     el.dispatchEvent(new Event('input', {bubbles:true}));
     el.dispatchEvent(new Event('change', {bubbles:true}));
     return 'typed';
