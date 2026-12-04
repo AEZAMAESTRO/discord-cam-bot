@@ -1,0 +1,13 @@
+import { Client, GatewayIntentBits } from 'discord.js';
+const c = new Client({ intents: [GatewayIntentBits.Guilds] });
+await c.login(process.env.AI_BOT_TOKEN || `${process.env.AI_BOT_TOKEN}`);
+const g = await c.guilds.fetch('1573976387700793434');
+await g.roles.fetch(); await g.channels.fetch();
+const me = await g.members.fetchMe();
+const ch = g.channels.cache.get('1578401242139459655');
+const p = ch.permissionsFor(me);
+console.log('guild perms has256:', (me.permissions.bitfield & 256n) === 256n);
+console.log('channel perms bitfield:', p.bitfield);
+console.log('channel has256:', (p.bitfield & 256n) === 256n, '| hasView:', p.has('ViewChannel'));
+console.log('top role pos:', me.roles.highest?.position, 'name', me.roles.highest?.name);
+await c.destroy();
