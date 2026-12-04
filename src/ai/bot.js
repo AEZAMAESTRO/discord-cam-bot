@@ -315,7 +315,11 @@ export async function startAIBot({ dataDir = './data' } = {}) {
     const cfg = cfgOf(message.guildId);
     if (!cfg || message.channelId !== cfg.start) return false;
     if (!/^\/?start$/i.test(message.content.trim())) {
-      if (cfg.deleteOthers) message.delete().catch(() => {});
+      if (cfg.deleteOthers) {
+        // keep the start channel to commands only: everything else vanishes
+        const delay = message.author.bot ? 8000 : 0;
+        setTimeout(() => message.delete().catch(() => {}), delay);
+      }
       return true;
     }
     if (!store.hasPerm(message.author.id) && !isController(message.author, message.guild)) {
