@@ -1,7 +1,7 @@
 import 'dotenv/config';
 import { Client, GatewayIntentBits } from 'discord.js';
 const c = new Client({ intents: [GatewayIntentBits.Guilds] });
-await c.login('${process.env.AI_BOT_TOKEN}');
+await c.login(`${process.env.AI_BOT_TOKEN}`);
 const ch = await c.channels.fetch('1578408688891330715');
 const user = await c.users.fetch('1068838916301529118');
 try {

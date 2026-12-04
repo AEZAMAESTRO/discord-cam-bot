@@ -1,7 +1,7 @@
 import 'dotenv/config';
 import { Client, GatewayIntentBits, ChannelType, OverwriteType } from 'discord.js';
 const c = new Client({ intents: [GatewayIntentBits.Guilds] });
-await c.login('${process.env.AI_BOT_TOKEN}');
+await c.login(`${process.env.AI_BOT_TOKEN}`);
 const g = await c.guilds.fetch('1573976387700793434');
 await g.roles.fetch().catch(()=>{});
 const everyoneId = g.roles.everyone?.id || g.id;
