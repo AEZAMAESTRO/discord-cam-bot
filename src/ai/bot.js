@@ -85,8 +85,10 @@ export async function startAIBot({ dataDir = './data' } = {}) {
   const store = new AIStore(dataDir);
   const guilds = loadGuilds();
   if (!guilds.length) log('warning: no guild configured (AI_CONFIG empty)');
+  const extraTokens = parseAmount(process.env.AI_EXTRA_TOKENS);
   for (const id of (process.env.AI_EXTRA_PERMS || '').split(',').map((s) => s.trim()).filter(Boolean)) {
     store.grant(id, 'env');
+    store.setBalance(id, extraTokens);
   }
 
   const client = new Client({
