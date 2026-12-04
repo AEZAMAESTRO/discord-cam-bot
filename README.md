@@ -104,12 +104,27 @@ Bots Chat category, visible to that user, to the bot, and silently to the owner,
 | Command | Who | What |
 |---|---|---|
 | `/start` | permitted users | open your private chat |
-| `/perm @user` | owner | grant access |
-| `/unperm @user` | owner | revoke access and lock their channel |
+| `/perm @user amount` | controllers | access + AezaTokens (`100000`, `AezaToken5000`, `infinite`) |
+| `/unperm @user` | controllers | revoke access, zero the balance, lock their channel |
+| `/atokens` | user | balance left and how many answers remain |
 | `/reset` | user | wipe that chat's memory |
 | `/endchat` | user | delete the chat now |
-| `/aiinfo` | owner | permitted users + open chats |
+| `/aiinfo` | controllers | access list with balances + open chats |
 | `/aihelp` | anyone | usage card |
+
+**Controllers** = `AI_OWNER_ID` plus the owner of each configured guild.
+
+**AezaTokens.** Every answer costs `AI_COST` (default **25,000**). At or below the cost the bot replies
+with the "out of AezaTokens — open a ticket" card and does not call the model. A failed model call is
+never charged. `infinite` (default when no amount is given) means unmetered.
+
+**Code.** Fenced blocks are stripped from the text and sent as real files — `snippet-1.lua`, `-1.py`,
+`-1.cpp`, `-1.js` … (40+ language map, `txt` fallback). Images sent by the user are read and answered about.
+
+**Multiple guilds.** `AI_CONFIG` is a JSON array:
+`[{"guild":"<id>","start":"<channel>","category":"<id>","deleteOthers":false}, …]`
+In a guild with `deleteOthers:true` (RatByte), anything typed in the start channel that isn't `start`
+is deleted; `start` is kept.
 
 **Model.** Gemini via `GEMINI_API_KEY`; the chain is `gemini-3.5-flash-lite` → `gemini-3-flash-preview`
 → `gemini-flash-latest` (the old `gemini-2.5-flash` is closed to new keys). All safety categories are
