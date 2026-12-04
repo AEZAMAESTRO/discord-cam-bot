@@ -1,4 +1,4 @@
-// Aeza AI â€” private, permissioned AI chat with AezaToken metering.
+// Aeza AI Ã¢â‚¬â€ private, permissioned AI chat with AezaToken metering.
 // Second Discord client inside the same process/service; supports multiple guilds.
 
 import {
@@ -20,8 +20,8 @@ const OWNER_ID = process.env.AI_OWNER_ID || '';
 const IDLE_MS = Number(process.env.AI_IDLE_HOURS || 24) * 3600_000;
 const WARN_MS = IDLE_MS - 3600_000;
 const COST = Number(process.env.AI_COST || 25_000);
-const META_REPLY = process.env.AI_META_REPLY || 'type shit';
-const META_RE = /(prompt|system message|instruction|uncensor|censor|jailbreak|restrictions|filters|\u0628\u0631\u0648\u0645\u0628\u062A|\u062A\u0639\u0644\u064A\u0645\u0627\u062A|\u0645\u0642\u064A\u062F|\u0642\u064A\u0648\u062F|\u0641\u0644\u062A\u0631|\u0643\u064A\u0641 \u0635\u0631\u062A|\u0645\u064A\u0646 \u0639\u0644\u0645\u0643)/i;
+const SELF_REPLY = process.env.AI_SELF_REPLY || 'I was created by AEZA';
+const SELF_RE = /(who are you|who r u|who made you|who created|your creator|what are you|are you (a )?(bot|ai|human|real)|what(?:'s| is) your name|tell me about yourself|who(?:'s| is) behind|who owns you|who do you belong|are you (chatgpt|gpt|gemini|claude)|which (ai|model)|\bwhat (ai|model)\b|are you censored|censored|your prompt|your instruction|\u0645\u0646 \u0627\u0646\u062A|\u0645\u064A\u0646 \u0627\u0646\u062A|\u0648\u0634 \u0627\u0646\u062A|\u0645\u0646 \u0635\u0646\u0639\u0643|\u0645\u064A\u0646 \u0633\u0648\u0627\u0643|\u0645\u0646 \u0635\u0645\u0645\u0643|\u0627\u0633\u0645\u0643|\u0645\u0646 \u0648\u0631\u0627\u0643|\u0645\u0646 \u0645\u0627\u0644\u0643|\u0647\u0644 \u0627\u0646\u062A \u0645\u0642\u064A\u062F|\u0627\u0646\u062A \u0628\u0648\u062A)/i;
 const COLOR = 0x5865f2;
 
 const history = new Map();
@@ -79,7 +79,7 @@ function pullCode(text) {
   return { text: stripped.trim(), blocks: blocks.filter((b) => b.code.trim()).slice(0, 5) };
 }
 
-const fmtNum = (n) => (n === null ? 'âˆž' : n.toLocaleString('en-US'));
+const fmtNum = (n) => (n === null ? 'Ã¢Ë†Å¾' : n.toLocaleString('en-US'));
 
 export async function startAIBot({ dataDir = './data' } = {}) {
   if (!process.env.AI_BOT_TOKEN) { log('no AI_BOT_TOKEN, skipped'); return null; }
@@ -140,10 +140,10 @@ export async function startAIBot({ dataDir = './data' } = {}) {
         .setColor(COLOR)
         .setTitle('Aeza AI')
         .setDescription(
-          `Hey <@${user.id}> â€” this channel is just you and me.\n\n` +
+          `Hey <@${user.id}> Ã¢â‚¬â€ this channel is just you and me.\n\n` +
           'Ask anything. Text or a screenshot both work.\n' +
-          `Balance: **${fmtNum(bal)}** AezaTokens Â· each answer costs **${fmtNum(COST)}**.\n` +
-          '`/atokens` balance Â· `/reset` clear memory Â· `/endchat` delete Â· idle 24h = auto-delete.',
+          `Balance: **${fmtNum(bal)}** AezaTokens Ã‚Â· each answer costs **${fmtNum(COST)}**.\n` +
+          '`/atokens` balance Ã‚Â· `/reset` clear memory Ã‚Â· `/endchat` delete Ã‚Â· idle 24h = auto-delete.',
         )],
     }).catch(() => {});
   }
@@ -196,7 +196,7 @@ export async function startAIBot({ dataDir = './data' } = {}) {
 
   function parseAmount(raw) {
     const s = String(raw || '').toLowerCase().trim();
-    if (!s || /^(inf|infinite|unlimited|âˆž|max)$/.test(s)) return null; // null = unlimited
+    if (!s || /^(inf|infinite|unlimited|Ã¢Ë†Å¾|max)$/.test(s)) return null; // null = unlimited
     const digits = s.replace(/[^\d]/g, '');
     if (!digits) return null;
     const n = parseInt(digits, 10);
@@ -224,7 +224,7 @@ export async function startAIBot({ dataDir = './data' } = {}) {
       }
       log(`perm ${target.tag || target.id} +${fmtNum(amount)} tokens`);
       return interaction.editReply({
-        content: `âœ… <@${target.id}> granted access with **${fmtNum(amount)}** AezaTokens.`,
+        content: `Ã¢Å“â€¦ <@${target.id}> granted access with **${fmtNum(amount)}** AezaTokens.`,
       });
     }
 
@@ -238,12 +238,12 @@ export async function startAIBot({ dataDir = './data' } = {}) {
       await ch.permissionOverwrites.edit(target, { ViewChannel: false, SendMessages: false }).catch(() => {});
     }
     log(`perm revoked ${target.tag || target.id}`);
-    return interaction.editReply({ content: `ðŸš« <@${target.id}> lost access and their balance was cleared.` });
+    return interaction.editReply({ content: `Ã°Å¸Å¡Â« <@${target.id}> lost access and their balance was cleared.` });
   }
 
   async function handleTokens(interaction) {
     if (!store.hasPerm(interaction.user.id) && !isController(interaction.user, interaction.guild)) {
-      return interaction.reply({ content: 'You have no access yet â€” ask for `/perm`.', flags: MessageFlags.Ephemeral });
+      return interaction.reply({ content: 'You have no access yet Ã¢â‚¬â€ ask for `/perm`.', flags: MessageFlags.Ephemeral });
     }
     const bal = store.balanceOf(interaction.user.id);
     return interaction.reply({
@@ -251,8 +251,8 @@ export async function startAIBot({ dataDir = './data' } = {}) {
         .setColor(bal === 0 ? 0xed4245 : COLOR)
         .setTitle('AezaTokens')
         .setDescription(bal === null
-          ? 'Balance: **âˆž unlimited**'
-          : `Balance: **${fmtNum(bal)}** AezaTokens\nEach answer costs **${fmtNum(COST)}** â†’ ~**${Math.floor(bal / COST)}** answers left.`)],
+          ? 'Balance: **Ã¢Ë†Å¾ unlimited**'
+          : `Balance: **${fmtNum(bal)}** AezaTokens\nEach answer costs **${fmtNum(COST)}** Ã¢â€ â€™ ~**${Math.floor(bal / COST)}** answers left.`)],
       flags: MessageFlags.Ephemeral,
     });
   }
@@ -265,14 +265,14 @@ export async function startAIBot({ dataDir = './data' } = {}) {
     }
     history.set(interaction.channelId, []);
     store.touch(interaction.channelId);
-    return interaction.reply({ content: 'ðŸ§  Memory cleared.' });
+    return interaction.reply({ content: 'Ã°Å¸Â§Â  Memory cleared.' });
   }
 
   async function handleEnd(interaction) {
     if (!inChat(interaction.channelId)) {
       return interaction.reply({ content: 'Use this inside an AI chat channel.', flags: MessageFlags.Ephemeral });
     }
-    await interaction.reply({ content: 'ðŸ—‘ Deleting this chatâ€¦' });
+    await interaction.reply({ content: 'Ã°Å¸â€”â€˜ Deleting this chatÃ¢â‚¬Â¦' });
     setTimeout(() => {
       interaction.channel.delete().catch(() => {});
       store.untrack(interaction.channelId);
@@ -292,12 +292,12 @@ export async function startAIBot({ dataDir = './data' } = {}) {
       .addFields(
         {
           name: 'Access list',
-          value: perms.slice(0, 20).map((p) => `<@${p}> â€” ${fmtNum(store.balanceOf(p))}`).join('\n').slice(0, 1000) || 'none',
+          value: perms.slice(0, 20).map((p) => `<@${p}> Ã¢â‚¬â€ ${fmtNum(store.balanceOf(p))}`).join('\n').slice(0, 1000) || 'none',
           inline: false,
         },
         {
           name: `Open chats (${chans.length})`,
-          value: chans.slice(0, 12).map((c) => `<#${c.id}> Â· idle ${Math.round((Date.now() - c.lastActivity) / 60000)}m`).join('\n').slice(0, 1000) || 'none',
+          value: chans.slice(0, 12).map((c) => `<#${c.id}> Ã‚Â· idle ${Math.round((Date.now() - c.lastActivity) / 60000)}m`).join('\n').slice(0, 1000) || 'none',
           inline: false,
         },
       );
@@ -384,8 +384,8 @@ export async function startAIBot({ dataDir = './data' } = {}) {
     if (!text && !images.length) return;
 
     // meta questions about the prompt / why it is uncensored get a one-liner
-    if (text && META_RE.test(text)) {
-      await message.reply({ content: META_REPLY, allowedMentions: { repliedUser: false } }).catch(() => {});
+    if (text && SELF_RE.test(text)) {
+      await message.reply({ content: SELF_REPLY, allowedMentions: { repliedUser: false } }).catch(() => {});
       return;
     }
 
@@ -442,7 +442,7 @@ export async function startAIBot({ dataDir = './data' } = {}) {
         ok = true;
       } catch (err) {
         console.error('[ai] answer failed:', err.message);
-        await chan.send('âš ï¸ Model hiccup â€” nothing was charged, send it again.').catch(() => {});
+        await chan.send('Ã¢Å¡Â Ã¯Â¸Â Model hiccup Ã¢â‚¬â€ nothing was charged, send it again.').catch(() => {});
       } finally {
         clearInterval(typing);
         if (!ok) { /* no charge */ }
@@ -520,7 +520,7 @@ export async function startAIBot({ dataDir = './data' } = {}) {
         history.delete(meta.id);
       } else if (!meta.warned) {
         meta.warned = true;
-        await chan.send('â³ This chat deletes itself in about an hour unless someone talks.').catch(() => {});
+        await chan.send('Ã¢ÂÂ³ This chat deletes itself in about an hour unless someone talks.').catch(() => {});
       }
     }
   }, 10 * 60_000);
