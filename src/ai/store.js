@@ -8,7 +8,7 @@ export class AIStore {
   constructor(dataDir = './data') {
     this.dir = path.resolve(dataDir);
     this.file = path.join(this.dir, 'ai.json');
-    this.data = { perms: {}, channels: {} };
+    this.data = { perms: {}, channels: {}, balance: {} };
     this._timer = null;
     this._load();
   }
@@ -20,6 +20,7 @@ export class AIStore {
         const raw = JSON.parse(fs.readFileSync(this.file, 'utf8'));
         this.data.perms = raw.perms || {};
         this.data.channels = raw.channels || {};
+        this.data.balance = raw.balance || {};
       }
     } catch (err) {
       console.warn('[ai store] load failed:', err.message);
@@ -52,6 +53,36 @@ export class AIStore {
     this._save();
   }
 
+
+  /* ---- AezaTokens (null = unlimited) ---- */
+  balanceOf(userId) {
+    const v = this.data.balance[userId];
+    if (v === null) return null;
+    return typeof v === 'number' ? v : 0;
+  }
+
+  setBalance(userId, amount) {
+    this.data.balance[userId] = amount;
+    this._save();
+  }
+
+  addBalance(userId, amount) {
+    const cur = this.balanceOf(userId);
+    if (cur === null) return null;
+    const next = cur + amount;
+    this.data.balance[userId] = next;
+    this._save();
+    return next;
+  }
+
+  spend(userId, amount) {
+    const cur = this.balanceOf(userId);
+    if (cur === null) return null; // unlimited
+    const next = Math.max(0, cur - amount);
+    this.data.balance[userId] = next;
+    this._save();
+    return next;
+  }
   listPerms() {
     return Object.keys(this.data.perms);
   }

@@ -1,5 +1,5 @@
-// Aeza AI — private, permissioned AI chat.
-// Runs as a second Discord client inside the same process/service.
+// Aeza AI — private, permissioned AI chat with AezaToken metering.
+// Second Discord client inside the same process/service; supports multiple guilds.
 
 import {
   Client,
@@ -10,72 +10,115 @@ import {
   EmbedBuilder,
   MessageFlags,
   ActivityType,
+  AttachmentBuilder,
 } from 'discord.js';
 import { AIStore } from './store.js';
 import { AI_COMMANDS, buildHelpEmbed } from './commands.js';
 import { ask, splitMessage } from './gemini.js';
 
 const OWNER_ID = process.env.AI_OWNER_ID || '';
-const START_CHANNEL = process.env.AI_START_CHANNEL || '';
-const CATEGORY_ID = process.env.AI_CATEGORY_ID || '';
-const GUILD_ID = process.env.AI_GUILD_ID || '';
 const IDLE_MS = Number(process.env.AI_IDLE_HOURS || 24) * 3600_000;
 const WARN_MS = IDLE_MS - 3600_000;
+const COST = Number(process.env.AI_COST || 25_000);
+const COLOR = 0x5865f2;
 
-const history = new Map(); // channelId -> [{role, text}]
-const queues = new Map(); // channelId -> promise chain
+const history = new Map();
+const queues = new Map();
 
 function log(...a) { console.log('[ai]', ...a); }
 
-export async function startAIBot({ dataDir = './data', color = 0x5865f2 } = {}) {
+/* ------------------------------------------------------------------ config */
+function loadGuilds() {
+  const raw = process.env.AI_CONFIG;
+  if (raw) {
+    try {
+      const parsed = JSON.parse(raw);
+      if (Array.isArray(parsed)) {
+        return parsed.filter((g) => g && g.guild && g.start);
+      }
+    } catch (err) {
+      log('AI_CONFIG is not valid JSON:', err.message);
+    }
+  }
+  // legacy single-guild env
+  if (process.env.AI_GUILD_ID && process.env.AI_START_CHANNEL) {
+    return [{
+      guild: process.env.AI_GUILD_ID,
+      start: process.env.AI_START_CHANNEL,
+      category: process.env.AI_CATEGORY_ID || null,
+      deleteOthers: false,
+    }];
+  }
+  return [];
+}
+
+/* ------------------------------------------------------------------ code files */
+const LANG_EXT = {
+  js: 'js', javascript: 'js', node: 'js', ts: 'ts', typescript: 'ts',
+  py: 'py', python: 'py', py3: 'py',
+  lua: 'lua', luau: 'lua',
+  cpp: 'cpp', 'c++': 'cpp', cc: 'cpp', c: 'c', h: 'h',
+  cs: 'cs', csharp: 'cs', 'c#': 'cs',
+  java: 'java', kotlin: 'kt', kt: 'kt', swift: 'swift', go: 'go', golang: 'go',
+  rs: 'rs', rust: 'rs', rb: 'rb', ruby: 'rb', php: 'php',
+  html: 'html', htm: 'html', css: 'css', scss: 'scss',
+  json: 'json', yml: 'yml', yaml: 'yml', toml: 'toml', xml: 'xml',
+  sql: 'sql', sh: 'sh', bash: 'sh', zsh: 'sh', ps1: 'ps1', powershell: 'ps1',
+  batch: 'bat', bat: 'bat', cmd: 'bat', ini: 'ini', env: 'env', diff: 'diff',
+};
+
+function pullCode(text) {
+  const blocks = [];
+  const stripped = String(text).replace(/```([\w+#.-]*)[ \t]*\r?\n?([\s\S]*?)```/g, (_m, lang, code) => {
+    const l = String(lang || '').toLowerCase();
+    blocks.push({ ext: LANG_EXT[l] || 'txt', code: code.replace(/\s+$/, '') });
+    return `\n\u200b_sent as \`.${LANG_EXT[l] || 'txt'}\` file_\n`;
+  });
+  return { text: stripped.trim(), blocks: blocks.filter((b) => b.code.trim()).slice(0, 5) };
+}
+
+const fmtNum = (n) => (n === null ? '∞' : n.toLocaleString('en-US'));
+
+export async function startAIBot({ dataDir = './data' } = {}) {
   if (!process.env.AI_BOT_TOKEN) { log('no AI_BOT_TOKEN, skipped'); return null; }
 
   const store = new AIStore(dataDir);
+  const guilds = loadGuilds();
+  if (!guilds.length) log('warning: no guild configured (AI_CONFIG empty)');
   for (const id of (process.env.AI_EXTRA_PERMS || '').split(',').map((s) => s.trim()).filter(Boolean)) {
     store.grant(id, 'env');
   }
 
   const client = new Client({
-    intents: [
-      GatewayIntentBits.Guilds,
-      GatewayIntentBits.GuildMessages,
-      GatewayIntentBits.MessageContent,
-    ],
+    intents: [GatewayIntentBits.Guilds, GatewayIntentBits.GuildMessages, GatewayIntentBits.MessageContent],
   });
 
-  /* ---------------------------------------------------------- helpers */
-  const isOwner = (id) => id === OWNER_ID;
+  const cfgOf = (guildId) => guilds.find((g) => g.guild === guildId) || null;
+  const startOf = (guildId) => cfgOf(guildId)?.start || null;
 
-  async function createChatChannel(guild, user) {
+  const isOwner = (id) => id === OWNER_ID;
+  /** Owner plus the owner of the guild the command ran in. */
+  const isController = (user, guild) => isOwner(user.id) || (guild && user.id === guild.ownerId);
+
+  /* ------------------------------------------------------------------ helpers */
+  async function createChatChannel(guild, user, category) {
     const safe = user.username.toLowerCase().replace(/[^a-z0-9_.-]/g, '').slice(0, 18) || 'user';
-    // @everyone always shares its id with the guild; never rely on a warm cache
     const everyoneId = guild.roles.everyone?.id || guild.id;
+    const allow = ['ViewChannel', 'SendMessages', 'ReadMessageHistory', 'AttachFiles', 'EmbedLinks'];
+
     const overwrites = [
       { id: everyoneId, type: OverwriteType.Role, deny: ['ViewChannel'] },
-      {
-        id: user.id,
-        type: OverwriteType.Member,
-        allow: ['ViewChannel', 'SendMessages', 'ReadMessageHistory', 'AttachFiles', 'EmbedLinks'],
-      },
-      {
-        id: client.user.id,
-        type: OverwriteType.Member,
-        allow: ['ViewChannel', 'SendMessages', 'ReadMessageHistory', 'AttachFiles', 'EmbedLinks'],
-      },
-      // owner sees everything, silently
-      ...(OWNER_ID && OWNER_ID !== user.id
-        ? [{
-          id: OWNER_ID,
-          type: OverwriteType.Member,
-          allow: ['ViewChannel', 'SendMessages', 'ReadMessageHistory', 'AttachFiles', 'EmbedLinks'],
-        }]
-        : []),
+      { id: user.id, type: OverwriteType.Member, allow: [...allow, 'AddReactions'] },
+      { id: client.user.id, type: OverwriteType.Member, allow: [...allow, 'AddReactions', 'ManageMessages'] },
     ];
+    if (OWNER_ID && OWNER_ID !== user.id) {
+      overwrites.push({ id: OWNER_ID, type: OverwriteType.Member, allow });
+    }
 
     const channel = await guild.channels.create({
       name: `ai-${safe}`,
       type: ChannelType.GuildText,
-      parent: CATEGORY_ID || null,
+      parent: category || null,
       topic: `aeza-ai:${user.id}`,
       permissionOverwrites: overwrites,
       reason: `Aeza AI chat for ${user.tag || user.username}`,
@@ -87,28 +130,21 @@ export async function startAIBot({ dataDir = './data', color = 0x5865f2 } = {}) 
   }
 
   async function greeting(channel, user) {
-    const embed = new EmbedBuilder()
-      .setColor(color)
-      .setTitle('Aeza AI')
-      .setDescription(
-        `Hey <@${user.id}> — this channel is just you and me.\n\n` +
-        'Ask anything. Text or a screenshot both work.\n' +
-        '`/reset` clears the memory · `/endchat` deletes the channel · idle 24h = auto-delete.',
-      );
-    await channel.send({ embeds: [embed] }).catch(() => {});
+    const bal = store.balanceOf(user.id);
+    await channel.send({
+      embeds: [new EmbedBuilder()
+        .setColor(COLOR)
+        .setTitle('Aeza AI')
+        .setDescription(
+          `Hey <@${user.id}> — this channel is just you and me.\n\n` +
+          'Ask anything. Text or a screenshot both work.\n' +
+          `Balance: **${fmtNum(bal)}** AezaTokens · each answer costs **${fmtNum(COST)}**.\n` +
+          '`/atokens` balance · `/reset` clear memory · `/endchat` delete · idle 24h = auto-delete.',
+        )],
+    }).catch(() => {});
   }
 
-  async function denyNoPerm(interaction) {
-    const embed = new EmbedBuilder()
-      .setColor(0xed4245)
-      .setTitle('No access yet')
-      .setDescription('You need permission from <@' + OWNER_ID + '> first.\nAsk them to run `/perm` for you.');
-    return interaction.reply({ embeds: [embed], flags: MessageFlags.Ephemeral });
-  }
-
-  /* ---------------------------------------------------------- commands */
-  /** Opens (or reuses) a user's private chat. Shared by /start and the
-   *  message fallback so both paths behave identically. */
+  /* ------------------------------------------------------------------ commands */
   async function openChatFor(guild, user) {
     const existingId = store.channelOf(user.id);
     if (existingId) {
@@ -119,28 +155,30 @@ export async function startAIBot({ dataDir = './data', color = 0x5865f2 } = {}) 
       }
       store.untrack(existingId);
     }
-    const channel = await createChatChannel(guild, user);
+    const cfg = cfgOf(guild.id);
+    const channel = await createChatChannel(guild, user, cfg?.category);
     await greeting(channel, user);
-    log(`chat opened ${channel.id} for ${user.tag || user.id}`);
+    log(`chat opened ${channel.id} for ${user.tag || user.id} in ${guild.name}`);
     return { channel, existing: false };
   }
 
   async function handleStart(interaction) {
-    if (START_CHANNEL && interaction.channelId !== START_CHANNEL) {
+    const start = startOf(interaction.guildId);
+    if (start && interaction.channelId !== start) {
+      return interaction.reply({ content: `Use \`/start\` in <#${start}>.`, flags: MessageFlags.Ephemeral });
+    }
+    if (!store.hasPerm(interaction.user.id) && !isController(interaction.user, interaction.guild)) {
       return interaction.reply({
-        content: `Use \`/start\` in <#${START_CHANNEL}>.`,
+        embeds: [new EmbedBuilder().setColor(0xed4245).setTitle('No access yet')
+          .setDescription(`You need permission from <@${OWNER_ID}> first.\nAsk them to run \`/perm\` for you.`)],
         flags: MessageFlags.Ephemeral,
       });
-    }
-    if (!store.hasPerm(interaction.user.id) && !isOwner(interaction.user.id)) {
-      return denyNoPerm(interaction);
     }
     if (!interaction.guild) {
       return interaction.reply({ content: 'Use this inside the server.', flags: MessageFlags.Ephemeral });
     }
 
     await interaction.deferReply({ flags: MessageFlags.Ephemeral });
-
     try {
       const { channel, existing } = await openChatFor(interaction.guild, interaction.user);
       return interaction.editReply({
@@ -152,18 +190,27 @@ export async function startAIBot({ dataDir = './data', color = 0x5865f2 } = {}) 
     }
   }
 
+  function parseAmount(raw) {
+    const s = String(raw || '').toLowerCase().trim();
+    if (!s || /^(inf|infinite|unlimited|∞|max)$/.test(s)) return null; // null = unlimited
+    const digits = s.replace(/[^\d]/g, '');
+    if (!digits) return null;
+    const n = parseInt(digits, 10);
+    return Number.isFinite(n) ? n : null;
+  }
+
   async function handlePerm(interaction, add) {
-    if (!isOwner(interaction.user.id)) {
-      return interaction.reply({ content: 'Owner only.', flags: MessageFlags.Ephemeral });
+    if (!isController(interaction.user, interaction.guild)) {
+      return interaction.reply({ content: 'Only the server owner or AEZA can do this.', flags: MessageFlags.Ephemeral });
     }
     const target = interaction.options.getUser('user');
     await interaction.deferReply({ flags: MessageFlags.Ephemeral });
 
     if (add) {
-      if (store.hasPerm(target.id)) return interaction.editReply({ content: `<@${target.id}> already has access.` });
+      const amount = parseAmount(interaction.options.getString('amount'));
       store.grant(target.id, interaction.user.id);
+      store.setBalance(target.id, amount);
 
-      // if they somehow already have a channel, grant view on it
       const chId = store.channelOf(target.id);
       const ch = chId ? interaction.guild.channels.cache.get(chId) : null;
       if (ch) {
@@ -171,26 +218,45 @@ export async function startAIBot({ dataDir = './data', color = 0x5865f2 } = {}) 
           ViewChannel: true, SendMessages: true, ReadMessageHistory: true,
         }).catch(() => {});
       }
-      log(`perm granted to ${target.tag || target.id}`);
-      return interaction.editReply({ content: `✅ <@${target.id}> can now use Aeza AI — they run \`/start\` in <#${START_CHANNEL}>.` });
+      log(`perm ${target.tag || target.id} +${fmtNum(amount)} tokens`);
+      return interaction.editReply({
+        content: `✅ <@${target.id}> granted access with **${fmtNum(amount)}** AezaTokens.`,
+      });
     }
 
     if (!store.hasPerm(target.id)) return interaction.editReply({ content: `<@${target.id}> has no access.` });
     store.revoke(target.id);
+    store.setBalance(target.id, 0);
 
-    // lock them out of an open chat but keep the channel for the log
     const chId = store.channelOf(target.id);
     const ch = chId ? interaction.guild.channels.cache.get(chId) : null;
     if (ch) {
       await ch.permissionOverwrites.edit(target, { ViewChannel: false, SendMessages: false }).catch(() => {});
     }
-    log(`perm revoked from ${target.tag || target.id}`);
-    return interaction.editReply({ content: `🚫 <@${target.id}> lost access.` });
+    log(`perm revoked ${target.tag || target.id}`);
+    return interaction.editReply({ content: `🚫 <@${target.id}> lost access and their balance was cleared.` });
   }
 
+  async function handleTokens(interaction) {
+    if (!store.hasPerm(interaction.user.id) && !isController(interaction.user, interaction.guild)) {
+      return interaction.reply({ content: 'You have no access yet — ask for `/perm`.', flags: MessageFlags.Ephemeral });
+    }
+    const bal = store.balanceOf(interaction.user.id);
+    return interaction.reply({
+      embeds: [new EmbedBuilder()
+        .setColor(bal === 0 ? 0xed4245 : COLOR)
+        .setTitle('AezaTokens')
+        .setDescription(bal === null
+          ? 'Balance: **∞ unlimited**'
+          : `Balance: **${fmtNum(bal)}** AezaTokens\nEach answer costs **${fmtNum(COST)}** → ~**${Math.floor(bal / COST)}** answers left.`)],
+      flags: MessageFlags.Ephemeral,
+    });
+  }
+
+  const inChat = (id) => store.channels().some((c) => c.id === id);
+
   async function handleReset(interaction) {
-    const tracked = store.channels().some((c) => c.id === interaction.channelId);
-    if (!tracked) {
+    if (!inChat(interaction.channelId)) {
       return interaction.reply({ content: 'Use this inside an AI chat channel.', flags: MessageFlags.Ephemeral });
     }
     history.set(interaction.channelId, []);
@@ -199,8 +265,7 @@ export async function startAIBot({ dataDir = './data', color = 0x5865f2 } = {}) 
   }
 
   async function handleEnd(interaction) {
-    const tracked = store.channels().some((c) => c.id === interaction.channelId);
-    if (!tracked) {
+    if (!inChat(interaction.channelId)) {
       return interaction.reply({ content: 'Use this inside an AI chat channel.', flags: MessageFlags.Ephemeral });
     }
     await interaction.reply({ content: '🗑 Deleting this chat…' });
@@ -212,26 +277,30 @@ export async function startAIBot({ dataDir = './data', color = 0x5865f2 } = {}) 
   }
 
   async function handleInfo(interaction) {
-    if (!isOwner(interaction.user.id)) {
-      return interaction.reply({ content: 'Owner only.', flags: MessageFlags.Ephemeral });
+    if (!isController(interaction.user, interaction.guild)) {
+      return interaction.reply({ content: 'Controllers only.', flags: MessageFlags.Ephemeral });
     }
     const perms = store.listPerms();
     const chans = store.channels();
-    const lines = chans.slice(0, 20).map((c) => {
-      const age = Math.round((Date.now() - c.lastActivity) / 60000);
-      return `<#${c.id}> · <@${c.userId}> · idle ${age}m`;
-    });
     const embed = new EmbedBuilder()
-      .setColor(color)
+      .setColor(COLOR)
       .setTitle('Aeza AI status')
       .addFields(
-        { name: 'Permitted', value: perms.length ? perms.map((p) => `<@${p}>`).join(', ').slice(0, 1000) : 'none', inline: false },
-        { name: 'Open chats', value: lines.join('\n').slice(0, 1000) || 'none', inline: false },
+        {
+          name: 'Access list',
+          value: perms.slice(0, 20).map((p) => `<@${p}> — ${fmtNum(store.balanceOf(p))}`).join('\n').slice(0, 1000) || 'none',
+          inline: false,
+        },
+        {
+          name: `Open chats (${chans.length})`,
+          value: chans.slice(0, 12).map((c) => `<#${c.id}> · idle ${Math.round((Date.now() - c.lastActivity) / 60000)}m`).join('\n').slice(0, 1000) || 'none',
+          inline: false,
+        },
       );
     return interaction.reply({ embeds: [embed], flags: MessageFlags.Ephemeral });
   }
 
-  /* ---------------------------------------------------------- chat */
+  /* ------------------------------------------------------------------ chat */
   function enqueue(channelId, fn) {
     const prev = queues.get(channelId) || Promise.resolve();
     const next = prev.then(fn).catch((e) => console.error('[ai] queue', e));
@@ -240,37 +309,58 @@ export async function startAIBot({ dataDir = './data', color = 0x5865f2 } = {}) 
     return next;
   }
 
+  async function handleStartMessage(message) {
+    const cfg = cfgOf(message.guildId);
+    if (!cfg || message.channelId !== cfg.start) return false;
+    if (!/^\/?start$/i.test(message.content.trim())) {
+      if (cfg.deleteOthers) message.delete().catch(() => {});
+      return true;
+    }
+    if (!store.hasPerm(message.author.id) && !isController(message.author, message.guild)) {
+      await message.reply({
+        embeds: [new EmbedBuilder().setColor(0xed4245)
+          .setDescription(`You need permission from <@${OWNER_ID}> first.`)],
+        allowedMentions: { repliedUser: false },
+      }).catch(() => {});
+      if (cfg.deleteOthers) setTimeout(() => message.delete().catch(() => {}), 1500);
+      return true;
+    }
+    try {
+      const { channel, existing } = await openChatFor(message.guild, message.author);
+      const text = existing ? `You already have a chat open: <#${channel.id}>` : `Your chat is open: <#${channel.id}>`;
+      await message.reply({ content: text, allowedMentions: { repliedUser: false } }).catch(() => {});
+    } catch (err) {
+      await message.reply({ content: `Could not create the channel: \`${err.message}\`` }).catch(() => {});
+    }
+    return true;
+  }
+
   async function reply(message) {
     if (message.author.id === client.user.id) return;
+    if (message.guild && (await handleStartMessage(message))) return;
 
-    // plain "start" in the start channel works too (useful on mobile / after a
-    // slash-command hiccup); slash commands remain the documented path
-    if (START_CHANNEL && message.channelId === START_CHANNEL && /^\/?start$/i.test(message.content.trim())) {
-      if (!store.hasPerm(message.author.id) && !isOwner(message.author.id)) {
-        const embed = new EmbedBuilder()
-          .setColor(0xed4245)
-          .setDescription(`You need permission from <@${OWNER_ID}> first.`);
-        await message.reply({ embeds: [embed] }).catch(() => {});
-        return;
-      }
-      try {
-        const { channel, existing } = await openChatFor(message.guild, message.author);
-        const text = existing ? `You already have a chat open: <#${channel.id}>` : `Your chat is open: <#${channel.id}>`;
-        await message.reply({ content: text, allowedMentions: { repliedUser: false } }).catch(() => {});
-      } catch (err) {
-        await message.reply({ content: `Could not create the channel: \`${err.message}\`` }).catch(() => {});
-      }
-      return;
-    }
-
-    const tracked = store.channels().find((c) => c.id === message.channelId);
-    if (!tracked) return;
-    if (!store.hasPerm(message.author.id) && !isOwner(message.author.id)) {
+    if (!inChat(message.channelId)) return;
+    if (!store.hasPerm(message.author.id) && !isController(message.author, message.guild)) {
       store.touch(message.channelId);
       return;
     }
-
     store.touch(message.channelId);
+
+    const unlimited = isController(message.author, message.guild);
+    const bal = store.balanceOf(message.author.id);
+    if (!unlimited && bal !== null && bal < COST) {
+      await message.reply({
+        embeds: [new EmbedBuilder()
+          .setColor(0xed4245)
+          .setTitle('Out of AezaTokens')
+          .setDescription(
+            `Your balance is **${fmtNum(bal)}** and one answer costs **${fmtNum(COST)}**.\n\n` +
+            'Open a ticket and purchase AezaTokens to refill.',
+          )],
+        allowedMentions: { repliedUser: false },
+      }).catch(() => {});
+      return;
+    }
 
     const images = [];
     for (const att of [...message.attachments.values()].slice(0, 4)) {
@@ -287,43 +377,76 @@ export async function startAIBot({ dataDir = './data', color = 0x5865f2 } = {}) 
 
     await enqueue(message.channelId, async () => {
       const chan = message.channel;
-      try { await chan.sendTyping(); } catch { /* ignore */ }
       const typing = setInterval(() => { chan.sendTyping().catch(() => {}); }, 8000);
+      let ok = false;
 
       try {
+        await chan.sendTyping().catch(() => {});
         const hist = history.get(message.channelId) || [];
-        const answer = await ask({ history: hist, text, images });
+
+        let answer = '';
+        let lastErr = null;
+        for (let attempt = 0; attempt < 2 && !answer; attempt++) {
+          try {
+            answer = await ask({ history: hist, text, images });
+          } catch (err) {
+            lastErr = err;
+            await new Promise((r) => setTimeout(r, 900));
+          }
+        }
+        if (!answer) throw lastErr || new Error('empty answer');
+
+        const { text: prose, blocks } = pullCode(answer);
 
         hist.push({ role: 'user', text: text || '[image]' });
         hist.push({ role: 'assistant', text: answer });
         history.set(message.channelId, hist.slice(-20));
 
-        for (const chunk of splitMessage(answer)) {
-          await message.reply({ content: chunk, allowedMentions: { repliedUser: false } }).catch(async () => {
-            await chan.send(chunk).catch(() => {});
-          });
+        const files = blocks.map((b, i) =>
+          new AttachmentBuilder(Buffer.from(b.code, 'utf8'), { name: `snippet-${i + 1}.${b.ext}` }));
+
+        const payload = (content) => ({
+          content,
+          files,
+          allowedMentions: { repliedUser: false },
+        });
+
+        if (prose) {
+          const chunks = splitMessage(prose);
+          for (let i = 0; i < chunks.length; i++) {
+            const isLast = i === chunks.length - 1;
+            const body = isLast ? payload(chunks[i]) : { content: chunks[i], allowedMentions: { repliedUser: false } };
+            await message.reply(body).catch(async () => { await chan.send(body).catch(() => {}); });
+          }
+        } else if (!files.length) {
+          await message.reply({ content: answer.slice(0, 1900), allowedMentions: { repliedUser: false } }).catch(() => {});
+        } else {
+          await message.reply(payload('')).catch(async () => { await chan.send(payload('')).catch(() => {}); });
         }
+
+        if (!unlimited) store.spend(message.author.id, COST);
+        ok = true;
       } catch (err) {
         console.error('[ai] answer failed:', err.message);
-        await chan.send('⚠️ Model hiccup — try again in a moment.').catch(() => {});
+        await chan.send('⚠️ Model hiccup — nothing was charged, send it again.').catch(() => {});
       } finally {
         clearInterval(typing);
+        if (!ok) { /* no charge */ }
       }
     });
   }
 
-  /* ---------------------------------------------------------- wiring */
+  /* ------------------------------------------------------------------ wiring */
   client.once(Events.ClientReady, async (c) => {
     log(`logged in as ${c.user.tag}`);
-    c.user.setActivity('with Aeza', { type: ActivityType.Playing });
+    c.user.setActivity('Aeza', { type: ActivityType.Playing });
 
-    if (GUILD_ID) {
-      const guild = await c.guilds.fetch(GUILD_ID).catch(() => null);
-      if (guild) {
-        await guild.commands.set(AI_COMMANDS).catch((e) => console.error('[ai] register', e.message));
-        log(`registered ${AI_COMMANDS.length} commands in ${guild.name}`);
-        await restoreChannels(guild);
-      }
+    for (const cfg of guilds) {
+      const guild = await c.guilds.fetch(cfg.guild).catch(() => null);
+      if (!guild) { log(`guild ${cfg.guild} not found`); continue; }
+      await guild.commands.set(AI_COMMANDS).catch((e) => console.error('[ai] register', e.message));
+      log(`registered ${AI_COMMANDS.length} commands in ${guild.name}`);
+      await restoreChannels(guild);
     }
   });
 
@@ -339,7 +462,7 @@ export async function startAIBot({ dataDir = './data', color = 0x5865f2 } = {}) 
         if (!store.hasPerm(userId) && userId !== OWNER_ID) store.grant(userId, 'restore');
         n++;
       }
-      if (n) log(`restored ${n} chat channel(s)`);
+      if (n) log(`restored ${n} chat channel(s) in ${guild.name}`);
     } catch (err) {
       console.warn('[ai] restore failed:', err.message);
     }
@@ -352,11 +475,11 @@ export async function startAIBot({ dataDir = './data', color = 0x5865f2 } = {}) 
         case 'start': return await handleStart(interaction);
         case 'perm': return await handlePerm(interaction, true);
         case 'unperm': return await handlePerm(interaction, false);
+        case 'atokens': return await handleTokens(interaction);
         case 'reset': return await handleReset(interaction);
         case 'endchat': return await handleEnd(interaction);
         case 'aiinfo': return await handleInfo(interaction);
-        case 'aihelp':
-          return interaction.reply({ embeds: [buildHelpEmbed(color)], flags: MessageFlags.Ephemeral });
+        case 'aihelp': return interaction.reply({ embeds: [buildHelpEmbed()], flags: MessageFlags.Ephemeral });
       }
     } catch (err) {
       console.error('[ai] command failed:', err);
@@ -369,7 +492,6 @@ export async function startAIBot({ dataDir = './data', color = 0x5865f2 } = {}) 
   client.on(Events.MessageCreate, (m) => reply(m).catch((e) => console.error('[ai] reply', e)));
   client.on(Events.Error, (e) => console.error('[ai] client error:', e.message));
 
-  /* ---------------------------------------------------------- idle sweep */
   const sweep = setInterval(async () => {
     for (const meta of store.channels()) {
       const idle = Date.now() - meta.lastActivity;

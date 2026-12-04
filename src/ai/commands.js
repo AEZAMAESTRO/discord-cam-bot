@@ -4,7 +4,6 @@ import {
   SlashCommandBuilder,
   EmbedBuilder,
   MessageFlags,
-  PermissionFlagsBits,
 } from 'discord.js';
 
 export const AI_COMMANDS = [
@@ -13,12 +12,19 @@ export const AI_COMMANDS = [
     .setDescription('Open a private chat with Aeza AI'),
   new SlashCommandBuilder()
     .setName('perm')
-    .setDescription('Give a user access to Aeza AI (owner only)')
-    .addUserOption((o) => o.setName('user').setDescription('Who gets access').setRequired(true)),
+    .setDescription('Give a user access and AezaTokens (controllers only)')
+    .addUserOption((o) => o.setName('user').setDescription('Who gets access').setRequired(true))
+    .addStringOption((o) =>
+      o.setName('amount')
+        .setDescription('AezaTokens to grant, e.g. 100000, AezaToken5000, or "infinite" (default)')
+        .setRequired(false)),
   new SlashCommandBuilder()
     .setName('unperm')
-    .setDescription('Remove a user access to Aeza AI (owner only)')
+    .setDescription('Remove access and remaining tokens (controllers only)')
     .addUserOption((o) => o.setName('user').setDescription('Who loses access').setRequired(true)),
+  new SlashCommandBuilder()
+    .setName('atokens')
+    .setDescription('Show your AezaToken balance'),
   new SlashCommandBuilder()
     .setName('reset')
     .setDescription('Forget the conversation in this chat'),
@@ -27,27 +33,29 @@ export const AI_COMMANDS = [
     .setDescription('Delete this chat channel now'),
   new SlashCommandBuilder()
     .setName('aiinfo')
-    .setDescription('Permitted users and active chats (owner only)'),
+    .setDescription('Who has access, balances and open chats (controllers only)'),
   new SlashCommandBuilder()
     .setName('aihelp')
     .setDescription('What this bot does'),
 ].map((c) => c.toJSON());
 
-export function buildHelpEmbed(color = 0x5865f2) {
+export function buildHelpEmbed() {
   return new EmbedBuilder()
-    .setColor(color)
+    .setColor(0x5865f2)
     .setTitle('Aeza AI')
     .setDescription(
       '**You**\n' +
       '`/start` — opens a private channel and starts the chat\n' +
+      '`/atokens` — how many AezaTokens you have left\n' +
       '`/reset` — wipes the memory of this chat\n' +
       '`/endchat` — delete this chat now\n\n' +
-      '**Owner**\n' +
-      '`/perm @user` — let someone use the bot\n' +
+      '**Controllers**\n' +
+      '`/perm @user amount` — access + tokens\n' +
       '`/unperm @user` — take it back\n' +
-      '`/aiinfo` — who has access, what chats are open\n\n' +
+      '`/aiinfo` — access list and balances\n\n' +
+      'Each answer costs **25,000 AezaTokens**. Code is delivered as a file.\n' +
       'Chats delete themselves after **24h** of silence.',
     );
 }
 
-export { MessageFlags, PermissionFlagsBits };
+export { MessageFlags };
