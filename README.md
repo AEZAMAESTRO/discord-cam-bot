@@ -90,6 +90,41 @@ Reports are built and logged instead of sent, and the end card says *preview mod
 `PUBLIC_BASE_URL` to a tunnel URL (`npx localtunnel --port 8080`, `cloudflared tunnel --url http://localhost:8080`)
 so a phone can reach it over HTTPS — camera needs a secure context.
 
+## 5a. Aeza AI (second bot, same service)
+
+A second Discord app (`aeza2bot`) runs inside the same process so it shares the one free instance
+instead of burning another 750-hour slot. Enabled only when `AI_BOT_TOKEN` is set.
+
+**Flow.** `/start` in `#aeza2bot` (`AI_START_CHANNEL`) → bot creates a private channel under the
+Bots Chat category, visible to that user, to the bot, and silently to the owner, and talks there.
+24 h of silence deletes the channel; it warns at 23 h.
+
+**Commands** (deliberately different from the camera bot):
+
+| Command | Who | What |
+|---|---|---|
+| `/start` | permitted users | open your private chat |
+| `/perm @user` | owner | grant access |
+| `/unperm @user` | owner | revoke access and lock their channel |
+| `/reset` | user | wipe that chat's memory |
+| `/endchat` | user | delete the chat now |
+| `/aiinfo` | owner | permitted users + open chats |
+| `/aihelp` | anyone | usage card |
+
+**Model.** Gemini via `GEMINI_API_KEY`; the chain is `gemini-3.5-flash-lite` → `gemini-3-flash-preview`
+→ `gemini-flash-latest` (the old `gemini-2.5-flash` is closed to new keys). All safety categories are
+set to `BLOCK_NONE` and the system prompt forbids hedging; identity is "Aeza AI by Aeza".
+
+**State.** `perms` and channel registry live in `DATA_DIR/ai.json` and are rebuilt from channel topics
+(`aeza-ai:<userId>`) after a restart, so redeploys don't lose authorisation. `AI_EXTRA_PERMS` seeds
+ids from env.
+
+Env: `AI_BOT_TOKEN`, `AI_OWNER_ID`, `AI_START_CHANNEL`, `AI_CATEGORY_ID`, `AI_GUILD_ID`,
+`AI_EXTRA_PERMS`, `GEMINI_API_KEY`, optional `AI_IDLE_HOURS` (default 24) and `AI_MODEL`.
+
+Bot role needs: View Channel, Send Messages, Read Message History, Attach Files, Embed Links,
+Manage Channels, Manage Roles.
+
 ## 6. Host it 24/7 for free
 
 **Active: Render free.** Deployed from this repo via `render.yaml` (service `ytv-watch`).
