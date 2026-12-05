@@ -48,6 +48,24 @@ from PIL import ImageFilter
 
 BASE = bg_image()
 
+def text_center(d, text, font, cx, cy, fill=TEXT):
+    """centres text on (cx, cy) using exact glyph bbox"""
+    box = d.textbbox((0, 0), text, font=font)
+    w, h = box[2] - box[0], box[3] - box[1]
+    d.text((cx - w / 2 - box[0], cy - h / 2 - box[1]), text, font=font, fill=fill)
+
+def avatar_img(size):
+    try:
+        im = Image.open("tools/avatar.png").convert("RGBA").resize((size, size), Image.LANCZOS)
+        mask = Image.new("L", (size, size), 0)
+        ImageDraw.Draw(mask).ellipse((0, 0, size, size), fill=255)
+        out = Image.new("RGBA", (size, size), (0, 0, 0, 0))
+        out.paste(im, (0, 0), mask)
+        return out
+    except Exception as e:
+        print("avatar load failed:", e)
+        return None
+
 def center_text(d, text, font, y, fill=TEXT, spacing=12):
     w = d.textlength(text, font=font)
     d.text(((W - w) / 2, y), text, font=font, fill=fill)
@@ -75,10 +93,11 @@ def badge(d, label, y, color=ACCENT):
 def scene_title():
     img = Image.new("RGBA", (W, H), (0, 0, 0, 0))
     d = ImageDraw.Draw(img)
-    d.rounded_rectangle([(W-260)/2, 700, (W+260)/2, 960], radius=40, fill=(*ACCENT, 255))
-    f = font("seguisb.ttf", 92)
-    w = d.textlength("AI", font=f)
-    d.text(((W - w) / 2, 760), "AI", font=f, fill=(255, 255, 255))
+    av = avatar_img(430)
+    if av is not None:
+        ring = ImageDraw.Draw(img)
+        ring.ellipse([(W-430)/2 - 6, 826 - 6, (W+430)/2 + 6, 826 + 430 + 6], fill=(*ACCENT, 255))
+        img.alpha_composite(av, (int((W - 430) / 2), 826))
     center_text(d, "AEZA AI", F_TITLE, 1010)
     wrap_center(d, "How it works  ·  user side", F_BODY, 1150)
     return img
@@ -155,7 +174,7 @@ def scene_out():
     center_text(d, "Out of tokens?", F_H1, 680)
     wrap_center(d, "The bot tells you to open a ticket.\nBuy tokens there and keep the same chat.", F_BODY, 830, TEXT, lh=1.6)
     d.rounded_rectangle([240, 1080, W-240, 1200], radius=18, fill=(*ACCENT, 255))
-    center_text(d, "open a ticket", F_BODY_B, 1116, (255, 255, 255))
+    text_center(d, "open a ticket", F_BODY_B, W / 2, 1140, (255, 255, 255))
     return img
 
 def scene_rules():
@@ -178,11 +197,11 @@ def scene_rules():
 def scene_end():
     img = Image.new("RGBA", (W, H), (0, 0, 0, 0))
     d = ImageDraw.Draw(img)
-    d.rounded_rectangle([(W-220)/2, 660, (W+220)/2, 880], radius=36, fill=(*ACCENT, 255))
-    f = font("seguisb.ttf", 84)
-    w = d.textlength("AI", font=f)
-    d.text(((W - w) / 2, 720), "AI", font=f, fill=(255, 255, 255))
-    center_text(d, "AEZA AI", F_TITLE, 940)
+    av = avatar_img(300)
+    if av is not None:
+        ImageDraw.Draw(img).ellipse([(W-300)/2 - 5, 640 - 5, (W+300)/2 + 5, 640 + 300 + 5], fill=(*ACCENT, 255))
+        img.alpha_composite(av, (int((W - 300) / 2), 640))
+    center_text(d, "AEZA AI", F_TITLE, 1000)
     wrap_center(d, "Type /start and ask anything.", F_H2, 1090, TEXT)
     center_text(d, "/sendinfo  for the full guide", F_BODY, 1240, MUTED)
     return img
