@@ -584,13 +584,15 @@ export async function startAIBot({ dataDir = './data' } = {}) {
     }
 
 
+    const _t0 = Date.now();
     await enqueue(message.channelId, async () => {
       const chan = message.channel;
 
       let thinking = null;
       let dotTimer = null;
       let stopped = false;
-      let editChain = Promise.resolve();
+      let inflight = Promise.resolve();
+      let editBusy = false;
 
       const stopThinking = () => {
         stopped = true;
@@ -603,11 +605,15 @@ export async function startAIBot({ dataDir = './data' } = {}) {
         if (thinking) {
           let frame = 1;
           dotTimer = setInterval(() => {
-            if (stopped || !thinking) return;
+            // one edit at a time: never queue a backlog
+            if (stopped || !thinking || editBusy) return;
+            editBusy = true;
             frame += 1;
             const target = thinking;
-            editChain = editChain.then(() => target.edit({ embeds: [thinkingEmbed(frame)] })).catch(() => {});
-          }, 1100);
+            inflight = target.edit({ embeds: [thinkingEmbed(frame)] })
+              .catch(() => {})
+              .finally(() => { editBusy = false; });
+          }, 1200);
           dotTimer.unref?.();
         }
 
@@ -616,8 +622,8 @@ export async function startAIBot({ dataDir = './data' } = {}) {
           if (thinking) {
             const target = thinking;
             thinking = null;
-            // let any in-flight dot edit finish first, then the answer lands last
-            await editChain;
+            // wait out the single in-flight edit, but never longer than 8s
+            await Promise.race([inflight, new Promise((r) => setTimeout(r, 8000))]);
             let ok = await target.edit({ ...body, embeds: [] }).then(() => true).catch(() => false);
             if (!ok) {
               await new Promise((r) => setTimeout(r, 400));
