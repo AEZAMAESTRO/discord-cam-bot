@@ -33,6 +33,9 @@ const queues = new Map();
 
 function log(...a) { console.log('[ai]', ...a); }
 
+const CONF_REPLY = process.env.AI_CONF_REPLY || "It's confidential.";
+const CONF_RE = /(how (were|was) you (made|built|created)|how did (they|he|she|someone) (make|build|create) you|make (someone|one|a bot|a clone) like you|clone you|your (system )?prompt|what (ai|model) (are|is) you|which (ai|model)|how to (build|make) (a bot|one) like|\u0643\u064A\u0641 \u0635\u0646\u0639\u062A|\u0643\u064A\u0641 \u0633\u0648\u0648\u0643|\u0645\u062B\u0644\u0643|\u0628\u0631\u0648\u0645\u0628\u062A)/i;
+
 const GREETING_RE = /^(hi|hey|hello|yo|sup|hiya|heyy+|good (?:morning|evening|afternoon)|\u0645\u0631\u062d\u0628\u0627|\u0647\u0644\u0627|\u0627\u0647\u0644\u0627|\u0623\u0647\u0644\u0627|\u0627\u0644\u0633\u0644\u0627\u0645 \u0639\u0644\u064a\u0643\u0645|\u0635\u0628\u0627\u062d \u0627\u0644\u062e\u064a\u0631|\u0645\u0633\u0627\u0621 \u0627\u0644\u062e\u064a\u0631)[\s!.?,\u061f]*$/i;
 
 const norm = (t) => String(t || '').toLowerCase().replace(/[^a-z0-9\u0600-\u06FF]/g, '');
@@ -420,6 +423,11 @@ export async function startAIBot({ dataDir = './data' } = {}) {
 
     const text = message.content?.trim() || '';
     if (!text && !images.length) return;
+
+    if (CONF_RE.test(text)) {
+      await message.reply({ content: CONF_REPLY, allowedMentions: { repliedUser: false } }).catch(() => {});
+      return;
+    }
 
     if (GREETING_RE.test(text)) {
       await message.reply({ content: 'Hey \u{1F44B} what do you need?', allowedMentions: { repliedUser: false } }).catch(() => {});
