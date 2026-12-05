@@ -1,4 +1,5 @@
 // The /sendinfo guide. Kept in its own module so the text is easy to edit.
+// Written for users — no controller-side instructions.
 
 import { EmbedBuilder } from 'discord.js';
 
@@ -12,35 +13,28 @@ export function buildInfoEmbeds(cost = 25_000) {
     .setTitle('Aeza AI — Full Guide')
     .setDescription(
       '**Aeza AI** is a private AI assistant that lives in this server.\n' +
-      'A controller gives you access plus **AezaTokens**, you open your own private channel, and you talk\n' +
-      'to it there — normal questions, screenshots, code, languages, anything you want.',
+      'You open your own private channel and talk to it there — normal questions, screenshots,\n' +
+      'code, anything you want.',
     )
     .addFields(
       {
-        name: '① Getting access',
-        value:
-          'A controller runs `/perm @you <amount>` and your balance is set at that moment.\n' +
-          'No permission yet? `/start` replies privately telling you to ask a controller.\n' +
-          'Access is per-person — it is not a server-wide role.',
-        inline: false,
-      },
-      {
-        name: '② Opening your chat',
+        name: '① Opening your chat',
         value:
           'Type `/start` in this channel.\n' +
           'The bot creates a private channel named `ai-<yourname>` and greets you there.\n' +
-          'Only **you**, the **bot**, and the **server owner** can see it. Everything you say stays in that channel.',
+          'Only **you** and the **bot** can see it. Everything you say stays in that channel.\n' +
+          'Already have a chat? `/start` takes you back to it instead of making a new one.',
         inline: false,
       },
       {
-        name: '③ AezaTokens (the currency)',
+        name: '② AezaTokens (the currency)',
         value:
           `• Every answer costs **${costStr} AezaTokens**\n` +
           '• Check your balance any time with `/atokens`\n' +
           `• Example: 1,000,000 tokens = **${Math.floor(1_000_000 / cost)} answers**\n` +
           '• At 0 the bot stops answering and tells you to open a ticket to buy more\n' +
           '• A failed answer is never charged\n' +
-          '• Tokens do not expire on their own — only `/unperm` clears them',
+          '• Tokens do not expire on their own',
         inline: false,
       },
       {
@@ -52,17 +46,8 @@ export function buildInfoEmbeds(cost = 25_000) {
           '`/endchat` — delete your chat channel immediately',
         inline: false,
       },
-      {
-        name: 'Controller commands',
-        value:
-          '`/perm @user <amount>` — give access + tokens (`100000`, `AezaToken5000`, or `infinite`)\n' +
-          '`/unperm @user` — remove access, clear balance, lock the channel\n' +
-          '`/aiinfo` — list everyone with access, their balances, and open chats\n' +
-          '`/sendinfo` — post this guide',
-        inline: false,
-      },
     )
-    .setFooter({ text: 'Part 1 of 2 — how it works, details below' });
+    .setFooter({ text: 'Part 1 of 2 — details below' });
 
   const details = new EmbedBuilder()
     .setColor(COLOR)
@@ -74,7 +59,8 @@ export function buildInfoEmbeds(cost = 25_000) {
           '• Answer anything — general knowledge, opinions, advice, maths, translation, debating\n' +
           '• Read images: send a screenshot or photo with your question and it answers about it\n' +
           '• Write code in any language\n' +
-          '• Speak Arabic and English (it mirrors whatever language you use)\n' +
+          '• **English is the main language, but it replies in whatever language you write in** —\n' +
+          '  Arabic, English, or anything else\n' +
           '• Remember the last turns of your conversation so follow-ups like "how do I install it" make sense',
         inline: false,
       },
@@ -89,25 +75,25 @@ export function buildInfoEmbeds(cost = 25_000) {
       {
         name: 'Limits and housekeeping',
         value:
-          `• One answer per message — messages in the same chat are queued, never dropped\n` +
+          '• One answer per message — messages in the same chat are queued, never dropped\n' +
           '• Chats delete themselves after **24 hours of silence** (you get a warning ~1h before)\n' +
           '• `/endchat` deletes immediately\n' +
           '• Open **one** chat per person; `/start` returns you to the existing one\n' +
-          '• Bot restarts clear conversation memory, but **tokens and permissions survive**',
+          '• Bot restarts clear conversation memory, but **tokens stay**',
         inline: false,
       },
       {
         name: 'Buying more tokens',
         value:
           'When you run out, the bot tells you to open a ticket.\n' +
-          'Open a ticket, say how many AezaTokens you want, and a controller will top you up with\n' +
-          '`/perm @you <amount>`. You keep your existing chat — no need to start over.',
+          'Open a ticket, say how many AezaTokens you want, and you get topped up.\n' +
+          'You keep your existing chat — no need to start over.',
         inline: false,
       },
       {
         name: 'Privacy',
         value:
-          'Your chat channel is hidden from `@everyone`; only you, the bot and the server owner can read it.\n' +
+          'Your chat channel is hidden from `@everyone` — it is your private space with the bot.\n' +
           'The bot stores the last few messages of your conversation in memory to keep context — `/reset`\n' +
           'wipes it instantly.',
         inline: false,
@@ -115,7 +101,7 @@ export function buildInfoEmbeds(cost = 25_000) {
       {
         name: 'Troubleshooting',
         value:
-          '• "You need permission" → ask a controller to `/perm` you\n' +
+          '• "You need permission" → ask the server owner for access\n' +
           '• "Out of AezaTokens" → open a ticket to refill\n' +
           '• Bot slow to answer → it is thinking; long answers take longer\n' +
           '• No reply at all → send it again; if the model hiccups nothing is charged\n' +
