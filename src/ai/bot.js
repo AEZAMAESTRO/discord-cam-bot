@@ -570,7 +570,11 @@ export async function startAIBot({ dataDir = './data' } = {}) {
 
       let thinking = null;
       let dotTimer = null;
+      let stopped = false;
+      let editChain = Promise.resolve();
+
       const stopThinking = () => {
+        stopped = true;
         if (dotTimer) { clearInterval(dotTimer); dotTimer = null; }
       };
 
@@ -580,18 +584,31 @@ export async function startAIBot({ dataDir = './data' } = {}) {
         if (thinking) {
           let frame = 1;
           dotTimer = setInterval(() => {
+            if (stopped || !thinking) return;
             frame += 1;
-            thinking.edit({ embeds: [thinkingEmbed(frame)] }).catch(() => {});
+            const target = thinking;
+            editChain = editChain.then(() => target.edit({ embeds: [thinkingEmbed(frame)] })).catch(() => {});
           }, 1100);
           dotTimer.unref?.();
         }
+
         const deliver = async (body) => {
           stopThinking();
           if (thinking) {
             const target = thinking;
             thinking = null;
-            const ok = await target.edit({ ...body, embeds: [] }).then(() => true).catch(() => false);
+            // let any in-flight dot edit finish first, then the answer lands last
+            await editChain;
+            let ok = await target.edit({ ...body, embeds: [] }).then(() => true).catch(() => false);
+            if (!ok) {
+              await new Promise((r) => setTimeout(r, 400));
+              ok = await target.edit({ ...body, embeds: [] }).then(() => true).catch(() => false);
+            }
             if (ok) return;
+            // still failing: reply and drop the orphaned thinking card
+            await message.reply(body).catch(async () => { await chan.send(body).catch(() => {}); });
+            await target.delete().catch(() => {});
+            return;
           }
           await message.reply(body).catch(async () => { await chan.send(body).catch(() => {}); });
         };
