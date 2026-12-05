@@ -276,12 +276,18 @@ CPP = [
 def scene_chat(conv):
     img = Image.new("RGBA", (W, H), D_BG + (255,))
     d = ImageDraw.Draw(img)
-    d.rectangle([0, 0, W, 128], fill=D_HDR)
-    d.line([0, 128, W, 128], fill=(30, 31, 34, 255), width=2)
-    d.text((64, 40), "#", font=F_H2, fill=D_TS)
-    d.text((112, 40), "ai-yourname", font=F_H2, fill=D_TEXT)
-    d.text((64, 104), "only you + the bot", font=F_TS, fill=D_TS)
-    y = 146
+    BAR_H = 152
+    d.rectangle([0, 0, W, BAR_H], fill=D_HDR)
+    d.line([0, BAR_H, W, BAR_H], fill=(30, 31, 34, 255), width=2)
+    f_hash = font("seguisb.ttf", 46)
+    f_chname = font("seguisb.ttf", 46)
+    f_sub = font("segoeui.ttf", 23)
+    hx, ty = 58, 30
+    d.text((hx, ty), "#", font=f_hash, fill=D_TS)
+    nx = hx + d.textlength("#", font=f_hash) + 14
+    d.text((nx, ty), "ai-yourname", font=f_chname, fill=D_TEXT)
+    d.text((hx, ty + 68), "only you + the bot", font=f_sub, fill=D_TS)
+    y = 176
     for item in conv:
         kind = item[0]
         if kind == "typing":
