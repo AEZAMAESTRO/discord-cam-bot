@@ -15,6 +15,7 @@ import {
 import { AIStore } from './store.js';
 import { AI_COMMANDS, buildHelpEmbed } from './commands.js';
 import { ask, splitMessage } from './gemini.js';
+import { buildInfoEmbeds } from './info.js';
 
 const OWNER_ID = process.env.AI_OWNER_ID || '';
 const IDLE_MS = Number(process.env.AI_IDLE_HOURS || 24) * 3600_000;
@@ -268,6 +269,13 @@ export async function startAIBot({ dataDir = './data' } = {}) {
     });
   }
 
+  async function handleSendInfo(interaction) {
+    if (!isController(interaction.user, interaction.guild)) {
+      return interaction.reply({ content: 'Controllers only.', flags: MessageFlags.Ephemeral });
+    }
+    return interaction.reply({ embeds: buildInfoEmbeds(COST) });
+  }
+
   const inChat = (id) => store.channels().some((c) => c.id === id);
 
   async function handleReset(interaction) {
@@ -515,6 +523,7 @@ export async function startAIBot({ dataDir = './data' } = {}) {
         case 'reset': return await handleReset(interaction);
         case 'endchat': return await handleEnd(interaction);
         case 'aiinfo': return await handleInfo(interaction);
+        case 'sendinfo': return await handleSendInfo(interaction);
         case 'aihelp': return interaction.reply({ embeds: [buildHelpEmbed()], flags: MessageFlags.Ephemeral });
       }
     } catch (err) {
