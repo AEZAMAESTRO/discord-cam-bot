@@ -1,0 +1,17 @@
+import WebSocket from 'ws';
+const PORT = 9444;
+const list = await (await fetch(`http://127.0.0.1:${PORT}/json/list`)).json();
+const page = list.find(t => t.type === 'page' && t.url.includes('cerebras'));
+const ws = new WebSocket(page.webSocketDebuggerUrl, { perMessageDeflate: false });
+await new Promise(r => ws.on('open', r));
+let id = 0;
+const send = (m, p = {}) => new Promise(res => { const mid = ++id; const h = (raw) => { const x = JSON.parse(raw); if (x.id === mid) { ws.off('message', h); res(x.result); } }; ws.on('message', h); ws.send(JSON.stringify({ id: mid, method: m, params: p })); });
+const box = await send('Runtime.evaluate', { expression: `(() => { const i=document.querySelector('input'); if(!i) return null; const r=i.getBoundingClientRect(); return JSON.stringify({x:r.x+r.width/2, y:r.y+r.height/2, tag:i.tagName}); })()`, returnByValue: true });
+console.log('input box:', box.result.value);
+const { x, y } = JSON.parse(box.result.value);
+await send('Input.dispatchMouseEvent', { type: 'mousePressed', x, y, button: 'left', buttons: 1, clickCount: 1 });
+await send('Input.dispatchMouseEvent', { type: 'mouseReleased', x, y, button: 'left', buttons: 0, clickCount: 1 });
+await new Promise(r => setTimeout(r, 1500));
+const act = await send('Runtime.evaluate', { expression: `document.activeElement && document.activeElement.tagName + '/' + (document.activeElement.type||'')`, returnByValue: true });
+console.log('active element after click:', act.result.value);
+ws.close(); process.exit(0);

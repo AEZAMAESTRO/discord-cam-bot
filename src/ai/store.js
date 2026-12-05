@@ -27,6 +27,29 @@ export class AIStore {
     }
   }
 
+  onChange(cb) { this._cb = cb; }
+
+  serialize() {
+    return {
+      perms: this.data.perms,
+      balance: this.data.balance,
+      channels: this.data.channels,
+      savedAt: new Date().toISOString(),
+    };
+  }
+
+  loadFrom(data) {
+    if (!data || typeof data !== 'object') return false;
+    this.data.perms = data.perms || {};
+    this.data.balance = data.balance || {};
+    this.data.channels = data.channels || {};
+    try {
+      fs.mkdirSync(this.dir, { recursive: true });
+      fs.writeFileSync(this.file, JSON.stringify(this.data), 'utf8');
+    } catch { /* ignore */ }
+    return true;
+  }
+
   _save() {
     clearTimeout(this._timer);
     this._timer = setTimeout(() => {
@@ -36,6 +59,7 @@ export class AIStore {
       } catch (err) {
         console.warn('[ai store] save failed:', err.message);
       }
+      try { this._cb?.(); } catch { /* ignore */ }
     }, 200);
   }
 

@@ -34,7 +34,9 @@ export function buildInfoEmbeds(cost = 25_000) {
           `• Example: 1,000,000 tokens = **${Math.floor(1_000_000 / cost)} answers**\n` +
           '• At 0 the bot stops answering and tells you to open a ticket to buy more\n' +
           '• A failed answer is never charged\n' +
-          '• Tokens do not expire on their own',
+          '• Tokens do not expire on their own — they are saved permanently, updates never wipe them\n' +
+          '• You can send tokens to another user with `/gift`\n' +
+          '• Admins refill you with `/addt`',
         inline: false,
       },
       {
@@ -42,6 +44,7 @@ export function buildInfoEmbeds(cost = 25_000) {
         value:
           '`/start` — open your private chat (or jump back to it)\n' +
           '`/atokens` — show your balance and how many answers are left\n' +
+          '`/gift @user amount` — send some of your AezaTokens to someone else\n' +
           '`/reset` — forget the conversation in your chat (start clean)\n' +
           '`/endchat` — delete your chat channel immediately',
         inline: false,

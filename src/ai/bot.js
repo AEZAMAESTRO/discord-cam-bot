@@ -16,6 +16,7 @@ import { AIStore } from './store.js';
 import { AI_COMMANDS, buildHelpEmbed } from './commands.js';
 import { ask, splitMessage } from './gemini.js';
 import { buildInfoEmbeds } from './info.js';
+import { StateSync } from './persist.js';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import fs from 'node:fs';
@@ -105,6 +106,7 @@ export async function startAIBot({ dataDir = './data' } = {}) {
   if (!process.env.AI_BOT_TOKEN) { log('no AI_BOT_TOKEN, skipped'); return null; }
 
   const store = new AIStore(dataDir);
+  let stateSync = null;
   const guilds = loadGuilds();
   if (!guilds.length) log('warning: no guild configured (AI_CONFIG empty)');
   const extraTokens = parseAmount(process.env.AI_EXTRA_TOKENS);
@@ -231,9 +233,9 @@ export async function startAIBot({ dataDir = './data' } = {}) {
     await interaction.deferReply({ flags: MessageFlags.Ephemeral });
 
     if (add) {
-      const amount = parseAmount(interaction.options.getString('amount'));
+      const already = store.hasPerm(target.id);
       store.grant(target.id, interaction.user.id);
-      store.setBalance(target.id, amount);
+      if (!already) store.setBalance(target.id, 0);
 
       const chId = store.channelOf(target.id);
       const ch = chId ? interaction.guild.channels.cache.get(chId) : null;
@@ -259,6 +261,79 @@ export async function startAIBot({ dataDir = './data' } = {}) {
     }
     log(`perm revoked ${target.tag || target.id}`);
     return interaction.editReply({ content: `🚫 <@${target.id}> lost access and their balance was cleared.` });
+  }
+
+  async function handleTokenAdjust(interaction, sign) {
+    if (!isController(interaction.user, interaction.guild)) {
+      return interaction.reply({ content: 'Only the server owner or AEZA can do this.', flags: MessageFlags.Ephemeral });
+    }
+    const target = interaction.options.getUser('user');
+    const raw = interaction.options.getString('amount');
+    await interaction.deferReply({ flags: MessageFlags.Ephemeral });
+
+    if (!store.hasPerm(target.id)) {
+      return interaction.editReply({ content: `<@${target.id}> has no access � run \`/perm\` first.` });
+    }
+
+    const cur = store.balanceOf(target.id);
+    if (cur === null) {
+      return interaction.editReply({ content: `<@${target.id}> has **8 unlimited** tokens.` });
+    }
+
+    const amount = parseAmount(raw);
+    if (amount === null) {
+      if (sign < 0) return interaction.editReply({ content: 'Cannot subtract from unlimited. Give a number instead.' });
+      store.setBalance(target.id, null);
+      return interaction.editReply({ content: `? <@${target.id}> now has **8 unlimited** tokens.` });
+    }
+    if (!Number.isFinite(amount) || amount <= 0) {
+      return interaction.editReply({ content: 'Give a positive number, e.g. `50000`.' });
+    }
+
+    const next = Math.max(0, cur + sign * amount);
+    store.setBalance(target.id, next);
+    log(`${sign > 0 ? 'addt' : 'removet'} ${target.tag || target.id} ${sign > 0 ? '+' : '-'}${amount} -> ${next}`);
+    return interaction.editReply({
+      content: `${sign > 0 ? '?' : '?'} <@${target.id}> ${sign > 0 ? 'gained' : 'lost'} **${fmtNum(amount)}** tokens.\nBalance: **${fmtNum(next)}**`,
+    });
+  }
+
+  async function handleGift(interaction) {
+    const target = interaction.options.getUser('user');
+    const raw = interaction.options.getString('amount');
+    const me = interaction.user;
+
+    if (!store.hasPerm(me.id) && !isController(me, interaction.guild)) {
+      return interaction.reply({ content: 'You have no access yet.', flags: MessageFlags.Ephemeral });
+    }
+    if (target.bot) return interaction.reply({ content: 'Bots do not need tokens.', flags: MessageFlags.Ephemeral });
+    if (target.id === me.id) return interaction.reply({ content: 'You cannot gift yourself.', flags: MessageFlags.Ephemeral });
+    if (!store.hasPerm(target.id)) {
+      return interaction.reply({ content: `<@${target.id}> has no access to the bot yet.`, flags: MessageFlags.Ephemeral });
+    }
+
+    const amount = parseAmount(raw);
+    if (amount === null || !Number.isFinite(amount) || amount <= 0) {
+      return interaction.reply({ content: 'Give a positive number, e.g. `50000`.', flags: MessageFlags.Ephemeral });
+    }
+
+    const mine = store.balanceOf(me.id);
+    if (mine !== null && mine < amount) {
+      return interaction.reply({ content: `Not enough � you have **${fmtNum(mine)}**.`, flags: MessageFlags.Ephemeral });
+    }
+
+    if (mine !== null) store.spend(me.id, amount);
+    if (store.balanceOf(target.id) !== null) store.addBalance(target.id, amount);
+
+    log(`gift ${me.tag || me.id} -> ${target.tag || target.id} ${amount}`);
+    const mineAfter = store.balanceOf(me.id);
+    const theirs = store.balanceOf(target.id);
+    return interaction.reply({
+      content:
+        `?? <@${me.id}> sent **${fmtNum(amount)}** AezaTokens to <@${target.id}>.\n` +
+        `Your balance: **${mineAfter === null ? '8' : fmtNum(mineAfter)}** � theirs: **${theirs === null ? '8' : fmtNum(theirs)}**`,
+      allowedMentions: { parse: ['users'] },
+    });
   }
 
   async function handleTokens(interaction) {
@@ -557,13 +632,21 @@ export async function startAIBot({ dataDir = './data' } = {}) {
     log(`logged in as ${c.user.tag}`);
     c.user.setActivity('Aeza', { type: ActivityType.Playing });
 
+    const live = [];
     for (const cfg of guilds) {
       const guild = await c.guilds.fetch(cfg.guild).catch(() => null);
       if (!guild) { log(`guild ${cfg.guild} not found`); continue; }
       await guild.commands.set(AI_COMMANDS).catch((e) => console.error('[ai] register', e.message));
       log(`registered ${AI_COMMANDS.length} commands in ${guild.name}`);
-      await restoreChannels(guild);
+      live.push({ cfg, guild });
     }
+
+    // restore perms/tokens from Discord before rebuilding anything from topics
+    const sync = new StateSync(c, store, { categoryId: guilds[0]?.category, log });
+    await sync.init();
+    stateSync = sync;
+
+    for (const { guild } of live) await restoreChannels(guild);
   });
 
   async function restoreChannels(guild) {
@@ -591,6 +674,9 @@ export async function startAIBot({ dataDir = './data' } = {}) {
         case 'start': return await handleStart(interaction);
         case 'perm': return await handlePerm(interaction, true);
         case 'unperm': return await handlePerm(interaction, false);
+        case 'addt': return await handleTokenAdjust(interaction, 1);
+        case 'removet': return await handleTokenAdjust(interaction, -1);
+        case 'gift': return await handleGift(interaction);
         case 'atokens': return await handleTokens(interaction);
         case 'reset': return await handleReset(interaction);
         case 'endchat': return await handleEnd(interaction);

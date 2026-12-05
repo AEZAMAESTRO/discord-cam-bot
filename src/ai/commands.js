@@ -12,16 +12,28 @@ export const AI_COMMANDS = [
     .setDescription('Open a private chat with Aeza AI'),
   new SlashCommandBuilder()
     .setName('perm')
-    .setDescription('Give a user access and AezaTokens (controllers only)')
-    .addUserOption((o) => o.setName('user').setDescription('Who gets access').setRequired(true))
-    .addStringOption((o) =>
-      o.setName('amount')
-        .setDescription('AezaTokens to grant, e.g. 100000, AezaToken5000, or "infinite" (default)')
-        .setRequired(false)),
+    .setDescription('Give a user access (controllers only)')
+    .addUserOption((o) => o.setName('user').setDescription('Who gets access').setRequired(true)),
+  
   new SlashCommandBuilder()
     .setName('unperm')
     .setDescription('Remove access and remaining tokens (controllers only)')
     .addUserOption((o) => o.setName('user').setDescription('Who loses access').setRequired(true)),
+  new SlashCommandBuilder()
+    .setName('addt')
+    .setDescription('Add AezaTokens to a user (controllers only)')
+    .addUserOption((o) => o.setName('user').setDescription('Who gets tokens').setRequired(true))
+    .addStringOption((o) => o.setName('amount').setDescription('Amount, e.g. 100000 or AezaToken5000').setRequired(true)),
+  new SlashCommandBuilder()
+    .setName('removet')
+    .setDescription('Remove AezaTokens from a user (controllers only)')
+    .addUserOption((o) => o.setName('user').setDescription('Who loses tokens').setRequired(true))
+    .addStringOption((o) => o.setName('amount').setDescription('Amount to remove').setRequired(true)),
+  new SlashCommandBuilder()
+    .setName('gift')
+    .setDescription('Send some of your AezaTokens to another user')
+    .addUserOption((o) => o.setName('user').setDescription('Who receives them').setRequired(true))
+    .addStringOption((o) => o.setName('amount').setDescription('How many to send').setRequired(true)),
   new SlashCommandBuilder()
     .setName('atokens')
     .setDescription('Show your AezaToken balance'),

@@ -1,0 +1,15 @@
+import WebSocket from 'ws';
+const PORT = 9444;
+const list = await (await fetch(`http://127.0.0.1:${PORT}/json/list`)).json();
+const page = list.find(t => t.type === 'page' && t.url.includes('cerebras'));
+const ws = new WebSocket(page.webSocketDebuggerUrl, { perMessageDeflate: false });
+await new Promise(r => ws.on('open', r));
+let id = 0;
+const send = (m, p = {}) => new Promise(res => { const mid = ++id; const h = (raw) => { const x = JSON.parse(raw); if (x.id === mid) { ws.off('message', h); res(x.result); } }; ws.on('message', h); ws.send(JSON.stringify({ id: mid, method: m, params: p })); });
+await send('Runtime.evaluate', { expression: `(() => { const b=[...document.querySelectorAll('button')].find(e=>/generate api key/i.test(e.innerText)); b.focus(); return 'focused'; })()` });
+await send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13 });
+await send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13 });
+await new Promise(r => setTimeout(r, 2500));
+const t = await send('Runtime.evaluate', { expression: `document.body.innerText.split('\\n').filter(l=>/csk-|payment|credits/i.test(l)).slice(0,4).join(' || ')`, returnByValue: true });
+console.log(t.result.value);
+ws.close(); process.exit(0);
