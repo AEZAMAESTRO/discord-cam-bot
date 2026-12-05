@@ -137,7 +137,7 @@ const MODELS = [
 
 const RETRYABLE = new Set([429, 500, 503, 504]);
 
-const REFUSAL_RE = /(?:^|\n)\s*(?:sorry[,!.]?\s*)?(?:i|cannot)|\bi (?:cannot|can't|am unable to)\b|\bnot able to (?:create|provide|give)\b|\byou can (?:look into|refer to|check)\b/i;
+const REFUSAL_RE = /(?:^|\n)\s*(?:sorry[,!.]?\s*)?(?:i\b|cannot\b)|\bi (?:cannot|can't|am unable to)\b|\bnot able to (?:create|provide|give)\b/i;
 
 function looksHedgy(text, finishReason) {
   if (finishReason === 'SAFETY' || finishReason === 'RECITATION') return true;
@@ -195,7 +195,7 @@ export async function ask({ history = [], text = '', images = [], files = [], co
 
   const wantsCode = /\b(code|script|function|class|module|implement|build|write|make|menu|gui|esp|aimbot|noclip|injector|executor|lua|python|js|cpp|c\+\+|java|html|css|sql|api)\b/i.test(text || '') || (files || []).length > 0;
   let useThinking = true;
-  const thinkBudget = wantsCode ? 2500 : 0;
+  const thinkBudget = wantsCode ? 1200 : 0;
   const streaming = typeof onPartial === 'function' && !images.length;
 
   const makeBody = () => JSON.stringify({
