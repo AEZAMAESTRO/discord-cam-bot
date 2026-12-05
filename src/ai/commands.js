@@ -67,14 +67,14 @@ export function buildHelpEmbed() {
     .setTitle('Aeza AI')
     .setDescription(
       '**You**\n' +
-      '`/start` — opens a private channel and starts the chat\n' +
-      '`/atokens` — how many AezaTokens you have left\n' +
-      '`/reset` — wipes the memory of this chat\n' +
-      '`/endchat` — delete this chat now\n\n' +
+      '`/start` \u2014 opens a private channel and starts the chat\n' +
+      '`/atokens` \u2014 how many AezaTokens you have left\n' +
+      '`/reset` \u2014 wipes the memory of this chat\n' +
+      '`/endchat` \u2014 delete this chat now\n\n' +
       '**Controllers**\n' +
-      '`/perm @user amount` — access + tokens\n' +
-      '`/unperm @user` — take it back\n' +
-      '`/aiinfo` — access list and balances\n\n' +
+      '`/perm @user amount` \u2014 access + tokens\n' +
+      '`/unperm @user` \u2014 take it back\n' +
+      '`/aiinfo` \u2014 access list and balances\n\n' +
       'Each answer costs **25,000 AezaTokens**. Code is delivered as a file.\n' +
       'Chats delete themselves after **24h** of silence.',
     );

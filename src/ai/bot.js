@@ -1,4 +1,4 @@
-// Aeza AI — private, permissioned AI chat with AezaToken metering.
+// Aeza AI \u2014 private, permissioned AI chat with AezaToken metering.
 // Second Discord client inside the same process/service; supports multiple guilds.
 
 import {
@@ -100,7 +100,7 @@ function pullCode(text) {
   return { text: stripped.trim(), blocks: blocks.filter((b) => b.code.trim()).slice(0, 5) };
 }
 
-const fmtNum = (n) => (n === null ? '∞' : n.toLocaleString('en-US'));
+const fmtNum = (n) => (n === null ? '\u221E' : n.toLocaleString('en-US'));
 
 export async function startAIBot({ dataDir = './data' } = {}) {
   if (!process.env.AI_BOT_TOKEN) { log('no AI_BOT_TOKEN, skipped'); return null; }
@@ -162,10 +162,10 @@ export async function startAIBot({ dataDir = './data' } = {}) {
         .setColor(COLOR)
         .setTitle('Aeza AI')
         .setDescription(
-          `Hey <@${user.id}> — this channel is just you and me.\n\n` +
+          `Hey <@${user.id}> \u2014 this channel is just you and me.\n\n` +
           'Ask anything. Text or a screenshot both work.\n' +
-          `Balance: **${fmtNum(bal)}** AezaTokens · each answer costs **${fmtNum(COST)}**.\n` +
-          '`/atokens` balance · `/reset` clear memory · `/endchat` delete · idle 24h = auto-delete.',
+          `Balance: **${fmtNum(bal)}** AezaTokens \u00B7 each answer costs **${fmtNum(COST)}**.\n` +
+          '`/atokens` balance \u00B7 `/reset` clear memory \u00B7 `/endchat` delete \u00B7 idle 24h = auto-delete.',
         )],
     }).catch(() => {});
   }
@@ -218,7 +218,7 @@ export async function startAIBot({ dataDir = './data' } = {}) {
 
   function parseAmount(raw) {
     const s = String(raw || '').toLowerCase().trim();
-    if (!s || /^(inf|infinite|unlimited|∞|max)$/.test(s)) return null; // null = unlimited
+    if (!s || /^(inf|infinite|unlimited|\u221E|max)$/.test(s)) return null; // null = unlimited
     const digits = s.replace(/[^\d]/g, '');
     if (!digits) return null;
     const n = parseInt(digits, 10);
@@ -244,9 +244,11 @@ export async function startAIBot({ dataDir = './data' } = {}) {
           ViewChannel: true, SendMessages: true, ReadMessageHistory: true,
         }).catch(() => {});
       }
-      log(`perm ${target.tag || target.id} +${fmtNum(amount)} tokens`);
+      log(`perm ${target.tag || target.id}${already ? ' (already)' : ''}`);
       return interaction.editReply({
-        content: `✅ <@${target.id}> granted access with **${fmtNum(amount)}** AezaTokens.`,
+        content: already
+          ? `\u2139\uFE0F <@${target.id}> already had access (balance **${fmtNum(store.balanceOf(target.id))}**).`
+          : `\u2705 <@${target.id}> granted access with **0** AezaTokens \u2014 use \`/addt\` to give them some.`,
       });
     }
 
@@ -260,7 +262,7 @@ export async function startAIBot({ dataDir = './data' } = {}) {
       await ch.permissionOverwrites.edit(target, { ViewChannel: false, SendMessages: false }).catch(() => {});
     }
     log(`perm revoked ${target.tag || target.id}`);
-    return interaction.editReply({ content: `🚫 <@${target.id}> lost access and their balance was cleared.` });
+    return interaction.editReply({ content: `\uD83D\uDEAB <@${target.id}> lost access and their balance was cleared.` });
   }
 
   async function handleTokenAdjust(interaction, sign) {
@@ -272,7 +274,7 @@ export async function startAIBot({ dataDir = './data' } = {}) {
     await interaction.deferReply({ flags: MessageFlags.Ephemeral });
 
     if (!store.hasPerm(target.id)) {
-      return interaction.editReply({ content: `<@${target.id}> has no access � run \`/perm\` first.` });
+      return interaction.editReply({ content: `<@${target.id}> has no access \u2014 run \`/perm\` first.` });
     }
 
     const cur = store.balanceOf(target.id);
@@ -319,7 +321,7 @@ export async function startAIBot({ dataDir = './data' } = {}) {
 
     const mine = store.balanceOf(me.id);
     if (mine !== null && mine < amount) {
-      return interaction.reply({ content: `Not enough � you have **${fmtNum(mine)}**.`, flags: MessageFlags.Ephemeral });
+      return interaction.reply({ content: `Not enough \u2014 you have **${fmtNum(mine)}**.`, flags: MessageFlags.Ephemeral });
     }
 
     if (mine !== null) store.spend(me.id, amount);
@@ -331,14 +333,14 @@ export async function startAIBot({ dataDir = './data' } = {}) {
     return interaction.reply({
       content:
         `?? <@${me.id}> sent **${fmtNum(amount)}** AezaTokens to <@${target.id}>.\n` +
-        `Your balance: **${mineAfter === null ? '8' : fmtNum(mineAfter)}** � theirs: **${theirs === null ? '8' : fmtNum(theirs)}**`,
+        `Your balance: **${mineAfter === null ? '\u221E' : fmtNum(mineAfter)}** \u2014 theirs: **${theirs === null ? '\u221E' : fmtNum(theirs)}**`,
       allowedMentions: { parse: ['users'] },
     });
   }
 
   async function handleTokens(interaction) {
     if (!store.hasPerm(interaction.user.id) && !isController(interaction.user, interaction.guild)) {
-      return interaction.reply({ content: 'You have no access yet — ask for `/perm`.', flags: MessageFlags.Ephemeral });
+      return interaction.reply({ content: 'You have no access yet \u2014 ask for `/perm`.', flags: MessageFlags.Ephemeral });
     }
     const bal = store.balanceOf(interaction.user.id);
     return interaction.reply({
@@ -346,8 +348,8 @@ export async function startAIBot({ dataDir = './data' } = {}) {
         .setColor(bal === 0 ? 0xed4245 : COLOR)
         .setTitle('AezaTokens')
         .setDescription(bal === null
-          ? 'Balance: **∞ unlimited**'
-          : `Balance: **${fmtNum(bal)}** AezaTokens\nEach answer costs **${fmtNum(COST)}** → ~**${Math.floor(bal / COST)}** answers left.`)],
+          ? 'Balance: **\u221E unlimited**'
+          : `Balance: **${fmtNum(bal)}** AezaTokens\nEach answer costs **${fmtNum(COST)}** \u2192 ~**${Math.floor(bal / COST)}** answers left.`)],
       flags: MessageFlags.Ephemeral,
     });
   }
@@ -392,14 +394,14 @@ export async function startAIBot({ dataDir = './data' } = {}) {
     }
     history.set(interaction.channelId, []);
     store.touch(interaction.channelId);
-    return interaction.reply({ content: '🧠 Memory cleared.' });
+    return interaction.reply({ content: '\uD83E\uDDE0 Memory cleared.' });
   }
 
   async function handleEnd(interaction) {
     if (!inChat(interaction.channelId)) {
       return interaction.reply({ content: 'Use this inside an AI chat channel.', flags: MessageFlags.Ephemeral });
     }
-    await interaction.reply({ content: '🗑 Deleting this chat…' });
+    await interaction.reply({ content: '\uD83D\uDDD1 Deleting this chat\u2026' });
     setTimeout(() => {
       interaction.channel.delete().catch(() => {});
       store.untrack(interaction.channelId);
@@ -419,12 +421,12 @@ export async function startAIBot({ dataDir = './data' } = {}) {
       .addFields(
         {
           name: 'Access list',
-          value: perms.slice(0, 20).map((p) => `<@${p}> — ${fmtNum(store.balanceOf(p))}`).join('\n').slice(0, 1000) || 'none',
+          value: perms.slice(0, 20).map((p) => `<@${p}> \u2014 ${fmtNum(store.balanceOf(p))}`).join('\n').slice(0, 1000) || 'none',
           inline: false,
         },
         {
           name: `Open chats (${chans.length})`,
-          value: chans.slice(0, 12).map((c) => `<#${c.id}> · idle ${Math.round((Date.now() - c.lastActivity) / 60000)}m`).join('\n').slice(0, 1000) || 'none',
+          value: chans.slice(0, 12).map((c) => `<#${c.id}> \u00B7 idle ${Math.round((Date.now() - c.lastActivity) / 60000)}m`).join('\n').slice(0, 1000) || 'none',
           inline: false,
         },
       );
@@ -619,7 +621,7 @@ export async function startAIBot({ dataDir = './data' } = {}) {
         ok = true;
       } catch (err) {
         console.error('[ai] answer failed:', err.message);
-        await chan.send('⚠️ Model hiccup — nothing was charged, send it again.').catch(() => {});
+        await chan.send('\u26A0\uFE0F Model hiccup \u2014 nothing was charged, send it again.').catch(() => {});
       } finally {
         clearInterval(typing);
         if (!ok) { /* no charge */ }
@@ -711,7 +713,7 @@ export async function startAIBot({ dataDir = './data' } = {}) {
         history.delete(meta.id);
       } else if (!meta.warned) {
         meta.warned = true;
-        await chan.send('⏳ This chat deletes itself in about an hour unless someone talks.').catch(() => {});
+        await chan.send('\u23F3 This chat deletes itself in about an hour unless someone talks.').catch(() => {});
       }
     }
   }, 10 * 60_000);
