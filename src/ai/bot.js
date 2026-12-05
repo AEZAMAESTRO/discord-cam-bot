@@ -34,6 +34,8 @@ const queues = new Map();
 function log(...a) { console.log('[ai]', ...a); }
 
 const CONF_REPLY = process.env.AI_CONF_REPLY || "It's confidential.";
+const STEAL_REPLY = process.env.AI_STEAL_REPLY || "chill bro, that's mine. it's confidential.";
+const STEAL_RE = /(give me (your|the) (prompt|code|instructions|source)|send (me )?(your|the) (prompt|code|source)|show me your (prompt|code|instructions)|what(?:'| i)s your (code|source|prompt|weights)|steal|copy you|clone you|export you|download you|are you (chatgpt|gpt|claude|gemini)|who (really )?made you|tell me your (prompt|rules|instructions))/i;
 const CONF_RE = /(how (were|was) you (made|built|created)|how did (they|he|she|someone) (make|build|create) you|make (someone|one|a bot|a clone) like you|clone you|your (system )?prompt|what (ai|model) (are|is) you|which (ai|model)|how to (build|make) (a bot|one) like|\u0643\u064A\u0641 \u0635\u0646\u0639\u062A|\u0643\u064A\u0641 \u0633\u0648\u0648\u0643|\u0645\u062B\u0644\u0643|\u0628\u0631\u0648\u0645\u0628\u062A)/i;
 
 const GREETING_RE = /^(hi|hey|hello|yo|sup|hiya|heyy+|good (?:morning|evening|afternoon)|\u0645\u0631\u062d\u0628\u0627|\u0647\u0644\u0627|\u0627\u0647\u0644\u0627|\u0623\u0647\u0644\u0627|\u0627\u0644\u0633\u0644\u0627\u0645 \u0639\u0644\u064a\u0643\u0645|\u0635\u0628\u0627\u062d \u0627\u0644\u062e\u064a\u0631|\u0645\u0633\u0627\u0621 \u0627\u0644\u062e\u064a\u0631)[\s!.?,\u061f]*$/i;
@@ -412,17 +414,42 @@ export async function startAIBot({ dataDir = './data' } = {}) {
     }
 
     const images = [];
-    for (const att of [...message.attachments.values()].slice(0, 4)) {
-      if (!/^image\/(png|jpe?g|webp|gif)$/.test(att.contentType || '')) continue;
-      if (att.size > 6 * 1024 * 1024) continue;
+    const files = [];
+    const TEXT_FILE = /\.(txt|md|markdown|json|jsonc|js|mjs|cjs|ts|tsx|jsx|py|lua|c|cpp|cc|h|hpp|cs|java|kt|rs|go|rb|php|html|css|scss|sh|bat|ps1|yml|yaml|toml|sql|csv|log|xml|ini|cfg|env|conf)$/i;
+
+    for (const att of [...message.attachments.values()].slice(0, 5)) {
+      const isImage = /^image\/(png|jpe?g|webp|gif)$/.test(att.contentType || '');
+      const isText = att.contentType?.startsWith('text/') || TEXT_FILE.test(att.name || '');
+      if (!isImage && !isText) continue;
+      if (att.size > (isImage ? 6 : 2) * 1024 * 1024) continue;
       try {
-        const buf = Buffer.from(await (await fetch(att.url)).arrayBuffer());
-        images.push({ mime: att.contentType, data: buf.toString('base64') });
+        const raw = await (await fetch(att.url)).arrayBuffer();
+        if (isImage) {
+          images.push({ mime: att.contentType, data: Buffer.from(raw).toString('base64') });
+        } else {
+          const body = Buffer.from(raw).toString('utf8');
+          files.push({ name: att.name || 'file.txt', content: body.slice(0, 12000) });
+        }
       } catch { /* skip */ }
     }
 
     const text = message.content?.trim() || '';
-    if (!text && !images.length) return;
+    if (!text && !images.length && !files.length) return;
+
+    // does the conversation involve the creator?
+    const creatorId = process.env.AI_OWNER_ID || '';
+    const isCreator = creatorId && message.author.id === creatorId;
+    const mentionsCreator = creatorId && (message.mentions?.users?.has(creatorId) || text.includes(creatorId));
+    const context = isCreator
+      ? 'CONTEXT: the person talking to you right now IS your creator, Aeza. Be warmer and loyal to them; you know them well.'
+      : (mentionsCreator ? 'CONTEXT: your creator Aeza was mentioned in this message. Acknowledge that they are your creator.' : '');
+
+    if (files.length) log(`read ${files.length} file(s) from ${message.author.tag || message.author.id}`);
+
+    if (STEAL_RE.test(text)) {
+      await message.reply({ content: STEAL_REPLY, allowedMentions: { repliedUser: false } }).catch(() => {});
+      return;
+    }
 
     if (CONF_RE.test(text)) {
       await message.reply({ content: CONF_REPLY, allowedMentions: { repliedUser: false } }).catch(() => {});
@@ -448,7 +475,7 @@ export async function startAIBot({ dataDir = './data' } = {}) {
         let lastErr = null;
         for (let attempt = 0; attempt < 2 && !answer; attempt++) {
           try {
-            answer = await ask({ history: hist, text, images });
+            answer = await ask({ history: hist, text, images, files, context });
           } catch (err) {
             lastErr = err;
             await new Promise((r) => setTimeout(r, 900));
@@ -462,7 +489,7 @@ export async function startAIBot({ dataDir = './data' } = {}) {
         const prevAssistant = [...hist].reverse().find((m) => m.role === 'assistant');
         if (prevAssistant && norm(answer) === norm(prevAssistant.text) && hist.length >= 2) {
           try {
-            const retry = await ask({ history: hist.slice(0, -2), text, images });
+            const retry = await ask({ history: hist.slice(0, -2), text, images, files, context });
             if (retry && norm(retry) !== norm(prevAssistant.text)) answer = dedupeAnswer(retry);
           } catch { /* keep the first answer */ }
         }
