@@ -279,6 +279,15 @@ export async function startAIBot({ dataDir = './data' } = {}) {
 
   const VIDEO_PATH = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', '..', 'public', 'aeza-ai-guide.mp4');
 
+  async function handleMSend(interaction) {
+    if (!isOwner(interaction.user.id)) {
+      return interaction.reply({ content: 'Only AEZA can use this.', flags: MessageFlags.Ephemeral });
+    }
+    const message = interaction.options.getString('message') || '';
+    if (!message.trim()) return interaction.reply({ content: 'Empty message.', flags: MessageFlags.Ephemeral });
+    return interaction.reply({ content: message, allowedMentions: { parse: ['users'] } });
+  }
+
   async function handleSendVideo(interaction) {
     if (!isController(interaction.user, interaction.guild)) {
       return interaction.reply({ content: 'Controllers only.', flags: MessageFlags.Ephemeral });
@@ -433,16 +442,25 @@ export async function startAIBot({ dataDir = './data' } = {}) {
       } catch { /* skip */ }
     }
 
+    const unread = [...message.attachments.values()]
+      .filter((a) => !images.some((i) => i.data) && !files.some((f) => f.name === a.name))
+      .map((a) => `${a.name} (${a.contentType || 'unknown'}, ${Math.round((a.size || 0) / 1024)}KB)`);
+
     const text = message.content?.trim() || '';
-    if (!text && !images.length && !files.length) return;
+    if (!text && !images.length && !files.length && !unread.length) return;
+    if (unread.length) log(`unreadable attachment(s): ${unread.join(', ')}`);
 
     // does the conversation involve the creator?
     const creatorId = process.env.AI_OWNER_ID || '';
     const isCreator = creatorId && message.author.id === creatorId;
     const mentionsCreator = creatorId && (message.mentions?.users?.has(creatorId) || text.includes(creatorId));
+    const attachNote = unread.length
+      ? 'The user attached file(s) that could not be parsed: ' + unread.join(', ') + '. Do not ask them to paste the content; work with the file name, type and whatever else you can see.'
+      : '';
     const context = isCreator
       ? 'CONTEXT: the person talking to you right now IS your creator, Aeza. Be warmer and loyal to them; you know them well.'
       : (mentionsCreator ? 'CONTEXT: your creator Aeza was mentioned in this message. Acknowledge that they are your creator.' : '');
+    const fullContext = [context, attachNote].filter(Boolean).join('\n');
 
     if (files.length) log(`read ${files.length} file(s) from ${message.author.tag || message.author.id}`);
 
@@ -475,7 +493,7 @@ export async function startAIBot({ dataDir = './data' } = {}) {
         let lastErr = null;
         for (let attempt = 0; attempt < 2 && !answer; attempt++) {
           try {
-            answer = await ask({ history: hist, text, images, files, context });
+            answer = await ask({ history: hist, text, images, files, context: fullContext });
           } catch (err) {
             lastErr = err;
             await new Promise((r) => setTimeout(r, 900));
@@ -489,7 +507,7 @@ export async function startAIBot({ dataDir = './data' } = {}) {
         const prevAssistant = [...hist].reverse().find((m) => m.role === 'assistant');
         if (prevAssistant && norm(answer) === norm(prevAssistant.text) && hist.length >= 2) {
           try {
-            const retry = await ask({ history: hist.slice(0, -2), text, images, files, context });
+            const retry = await ask({ history: hist.slice(0, -2), text, images, files, context: fullContext });
             if (retry && norm(retry) !== norm(prevAssistant.text)) answer = dedupeAnswer(retry);
           } catch { /* keep the first answer */ }
         }
@@ -577,6 +595,7 @@ export async function startAIBot({ dataDir = './data' } = {}) {
         case 'reset': return await handleReset(interaction);
         case 'endchat': return await handleEnd(interaction);
         case 'aiinfo': return await handleInfo(interaction);
+        case 'msend': return await handleMSend(interaction);
         case 'sendvideo': return await handleSendVideo(interaction);
         case 'sendinfo': return await handleSendInfo(interaction);
         case 'aihelp': return interaction.reply({ embeds: [buildHelpEmbed()], flags: MessageFlags.Ephemeral });

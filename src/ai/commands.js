@@ -35,6 +35,10 @@ export const AI_COMMANDS = [
     .setName('aiinfo')
     .setDescription('Who has access, balances and open chats (controllers only)'),
   new SlashCommandBuilder()
+    .setName('msend')
+    .setDescription('Make the bot say exactly what you type (AEZA only)')
+    .addStringOption((o) => o.setName('message').setDescription('Text the bot should send').setMaxLength(2000).setRequired(true)),
+  new SlashCommandBuilder()
     .setName('sendvideo')
     .setDescription('Post the 50s Aeza AI explainer video in this channel (controllers only)'),
   new SlashCommandBuilder()
