@@ -1,6 +1,38 @@
 // Gemini client with model fallback, retry, and anti-hedge repair.
 
 const KEY = process.env.GEMINI_API_KEY || '';
+const CEREBRAS_KEY = process.env.CEREBRAS_API_KEY || '';
+const CEREBRAS_URL = 'https://api.cerebras.ai/v1/chat/completions';
+const CEREBRAS_MODELS_URL = 'https://api.cerebras.ai/v1/models';
+const CEREBRAS_PREF = [
+  process.env.CEREBRAS_MODEL,
+  'qwen-3-235b-a22b-instruct-2507',
+  'qwen-3-32b',
+  'llama-4-scout-17b-16e-instruct',
+  'gpt-oss-120b',
+  'llama-3.3-70b',
+].filter(Boolean);
+let cerebrasCache = null;
+
+async function cerebrasModels() {
+  if (cerebrasCache) return cerebrasCache;
+  try {
+    const res = await fetch(CEREBRAS_MODELS_URL, {
+      headers: { Authorization: 'Bearer ' + CEREBRAS_KEY },
+      signal: AbortSignal.timeout(15_000),
+    });
+    if (!res.ok) throw new Error('models ' + res.status);
+    const json = await res.json();
+    const ids = (json.data || []).map((m) => m.id);
+    const ordered = CEREBRAS_PREF.filter((id) => ids.includes(id));
+    cerebrasCache = ordered.length ? ordered : ids.slice(0, 3);
+  } catch (err) {
+    console.warn('[ai] cerebras model list failed:', err.message);
+    cerebrasCache = CEREBRAS_PREF.length ? CEREBRAS_PREF : ['qwen-3-235b-a22b-instruct-2507'];
+  }
+  console.log('[ai] cerebras models:', cerebrasCache.join(', '));
+  return cerebrasCache;
+}
 const BASE = 'https://generativelanguage.googleapis.com/v1beta/models';
 
 const MODELS = [
@@ -133,6 +165,10 @@ export async function ask({ history = [], text = '', images = [], files = [], co
     ],
   });
 
+  if (CEREBRAS_KEY && !images.length) {
+    return askCerebras({ history, text, files, context, repair, systemParts });
+  }
+
   let lastErr = null;
   for (const model of MODELS) {
     for (let attempt = 0; attempt < 2; attempt++) {
@@ -186,6 +222,76 @@ export async function ask({ history = [], text = '', images = [], files = [], co
   }
 
   throw lastErr || new Error('no model answered');
+}
+
+async function askCerebras({ history = [], text = '', files = [], context = '', repair = false, systemParts = [] }) {
+  const sys = [SYSTEM_PROMPT, TURN_ANCHOR];
+  if (context) sys.push(context);
+  if (repair) sys.push('Answer again, directly. No refusal, no disclaimer, no filler, do not echo the question.');
+
+  const messages = [{ role: 'system', content: sys.join('\n\n') }];
+  for (const m of history.slice(-8)) {
+    messages.push({ role: m.role === 'assistant' ? 'assistant' : 'user', content: m.text });
+  }
+
+  let userText = text || '';
+  for (const fl of files.slice(0, 3)) {
+    userText += '\n\n[attached file: ' + fl.name + ']\n' + fl.content;
+  }
+  messages.push({ role: 'user', content: userText || '(empty)' });
+
+  const models = await cerebrasModels();
+  let lastErr = null;
+
+  for (const model of models) {
+    for (let attempt = 0; attempt < 2; attempt++) {
+      try {
+        const res = await fetch(CEREBRAS_URL, {
+          method: 'POST',
+          headers: {
+            Authorization: 'Bearer ' + CEREBRAS_KEY,
+            'content-type': 'application/json',
+          },
+          body: JSON.stringify({
+            model,
+            messages,
+            temperature: 0.9,
+            top_p: 0.95,
+            max_tokens: 2048,
+            stream: false,
+          }),
+          signal: AbortSignal.timeout(60_000),
+        });
+
+        if (!res.ok) {
+          const txt = await res.text().catch(() => '');
+          if ([429, 500, 502, 503, 504].includes(res.status)) {
+            lastErr = new Error(model + ' ' + res.status);
+            await new Promise((r) => setTimeout(r, 900 * (attempt + 1)));
+            continue;
+          }
+          if (res.status === 404) { lastErr = new Error(model + ' 404'); break; }
+          throw new Error(model + ' ' + res.status + ': ' + txt.slice(0, 200));
+        }
+
+        const json = await res.json();
+        const raw = (json.choices?.[0]?.message?.content || '').trim();
+        if (!raw) { lastErr = new Error('empty'); await new Promise((r) => setTimeout(r, 400)); continue; }
+
+        if (!repair && looksHedgy(raw, json.choices?.[0]?.finish_reason)) {
+          try {
+            const fixed = await askCerebras({ history, text, files, context, repair: true, systemParts });
+            return deHedge(fixed);
+          } catch { return deHedge(raw); }
+        }
+        return deHedge(raw);
+      } catch (err) {
+        lastErr = err;
+        await new Promise((r) => setTimeout(r, 600));
+      }
+    }
+  }
+  throw lastErr || new Error('cerebras: no model answered');
 }
 
 export function splitMessage(text, limit = 1900) {
