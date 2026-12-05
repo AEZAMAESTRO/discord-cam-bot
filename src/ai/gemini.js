@@ -177,6 +177,7 @@ export async function ask({ history = [], text = '', images = [], files = [], co
     return askCerebras({ history, text, files, context, repair, systemParts });
   }
 
+  const t0 = Date.now();
   let lastErr = null;
   for (const model of MODELS) {
     for (let attempt = 0; attempt < 2; attempt++) {
@@ -185,14 +186,14 @@ export async function ask({ history = [], text = '', images = [], files = [], co
           method: 'POST',
           headers: { 'x-goog-api-key': KEY, 'content-type': 'application/json' },
           body: makeBody(),
-          signal: AbortSignal.timeout(60_000),
+          signal: AbortSignal.timeout(25_000),
         });
 
         if (!res.ok) {
           const txt = await res.text().catch(() => '');
           if (RETRYABLE.has(res.status)) {
             lastErr = new Error(`${model} ${res.status}`);
-            await new Promise((r) => setTimeout(r, 800 * (attempt + 1)));
+            await new Promise((r) => setTimeout(r, 300));
             continue;
           }
           if (res.status === 400 && useThinking) { useThinking = false; lastErr = new Error('thinking config rejected'); continue; }
@@ -201,6 +202,7 @@ export async function ask({ history = [], text = '', images = [], files = [], co
         }
 
         const json = await res.json();
+        const _t = Date.now();
         const cand = json.candidates?.[0];
         const finish = cand?.finishReason;
         const raw = (cand?.content?.parts || []).map((p) => p.text).filter(Boolean).join('\n').trim();
@@ -235,10 +237,11 @@ export async function ask({ history = [], text = '', images = [], files = [], co
           }
         }
 
+        console.log('[ai] model', model, 'answered in', Date.now() - t0, 'ms');
         return deHedge(answerText);
       } catch (err) {
         lastErr = err;
-        await new Promise((r) => setTimeout(r, 600));
+        await new Promise((r) => setTimeout(r, 250));
       }
     }
   }
