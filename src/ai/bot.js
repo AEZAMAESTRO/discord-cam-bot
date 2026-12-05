@@ -594,7 +594,7 @@ export async function startAIBot({ dataDir = './data' } = {}) {
       let editBusy = false;
       let lastEdit = 0;
 
-      const CARET = '\u258D';
+      const CARET = '\u200B';
       const stopThinking = () => { stopped = true; };
 
       const onPartial = (text) => {
@@ -604,7 +604,7 @@ export async function startAIBot({ dataDir = './data' } = {}) {
         edits += 1;
         lastEdit = now;
         editBusy = true;
-        const body = text.slice(0, 1880).replace(/\s+$/, '') + CARET;
+        const body = text.slice(0, 1880);
         const target = live;
         inflight = target.edit({ content: body }).catch(() => {}).finally(() => { editBusy = false; });
       };

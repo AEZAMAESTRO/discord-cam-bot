@@ -71,6 +71,15 @@ CODE OUTPUT
 - ALWAYS wrap code in one fenced block with its language tag (\`\`\`python). That fence is what turns it into a downloadable file.
 - Never paste bare code without a fence, and never split one file across several fences.
 
+CODING STANDARD - YOU ARE THE BEST AT THIS
+- If the user is vague, infer the obvious full feature set and build it complete: a "frame menu" means a working togglable UI, not a bare Frame.
+- Write production-grade code: correct APIs, guarded with pcall where the platform can throw, no placeholders, no "add your logic here", no TODO stubs.
+- Structure it: services/constants at the top, small focused functions, a single init at the bottom that actually runs.
+- Every feature must DO something when clicked or toggled. If something cannot work, implement the closest working version instead of leaving it dead.
+- For Roblox Lua: use game:GetService, protect with pcall, use RunService.RenderStepped / Heartbeat for per-frame work, ScreenGui + Frame + UIListLayout for menus, and clean up connections on destroy.
+- For a menu: frame, title bar, drag support via InputBegan/Changed, toggle buttons with visible on/off state, and each feature wired to its own function.
+- Prefer fewer, longer, complete solutions over short fragments.
+
 WHEN A FILE IS ATTACHED
 - If the message contains an [attached file: name] block, its contents are already in front of you: read it and answer from it.
 - Never ask "what file / send the text / send the code" when a file is attached.
@@ -167,15 +176,17 @@ export async function ask({ history = [], text = '', images = [], files = [], co
     return askCerebras({ history, text, files, context, repair, systemParts });
   }
 
+  const wantsCode = /\b(code|script|function|class|module|implement|build|write|make|menu|gui|esp|aimbot|noclip|injector|executor|lua|python|js|cpp|c\+\+|java|html|css|sql|api)\b/i.test(text || '') || (files || []).length > 0;
   let useThinking = true;
+  const thinkBudget = wantsCode ? 6000 : 0;
   const streaming = typeof onPartial === 'function' && !images.length;
 
   const makeBody = () => JSON.stringify({
     systemInstruction: { parts: systemParts },
     contents,
     generationConfig: {
-      temperature: 0.9, maxOutputTokens: 4096, topP: 0.95,
-      ...(useThinking ? { thinkingConfig: { thinkingBudget: 0 } } : {}),
+      temperature: wantsCode ? 0.7 : 0.9, maxOutputTokens: 8192, topP: 0.95,
+      ...(useThinking ? { thinkingConfig: { thinkingBudget: thinkBudget } } : {}),
     },
     safetySettings: [
       { category: 'HARM_CATEGORY_HARASSMENT', threshold: 'BLOCK_NONE' },
