@@ -96,10 +96,11 @@ async function cerebrasModels() {
 const BASE = 'https://generativelanguage.googleapis.com/v1beta/models';
 
 const MODELS = [
-  process.env.AI_MODEL || 'gemini-3.5-flash-lite',
+  process.env.AI_MODEL || 'gemini-3.1-flash-lite',
   'gemini-flash-latest',
-  'gemini-3.1-flash-lite',
+  'gemini-3.5-flash-lite',
 ].filter(Boolean);
+
 /** images: [{ mime, data(base64) }] */
 export async function ask({ history = [], text = '', images = [], files = [], context = '', repair = false, onPartial = null }) {
   if (!KEY) throw new Error('GEMINI_API_KEY missing');
@@ -153,7 +154,7 @@ export async function ask({ history = [], text = '', images = [], files = [], co
   let lastErr = null;
 
   for (const model of MODELS) {
-    for (let attempt = 0; attempt < 2; attempt++) {
+    for (let attempt = 0; attempt < 1; attempt++) {
       try {
         const url = streaming
           ? BASE + '/' + model + ':streamGenerateContent?alt=sse'
@@ -163,7 +164,7 @@ export async function ask({ history = [], text = '', images = [], files = [], co
           method: 'POST',
           headers: { 'x-goog-api-key': KEY, 'content-type': 'application/json' },
           body: makeBody(),
-          signal: AbortSignal.timeout(60_000),
+          signal: AbortSignal.timeout(15_000),
         });
 
         if (!res.ok) {
