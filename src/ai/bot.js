@@ -100,6 +100,14 @@ function pullCode(text) {
   return { text: stripped.trim(), blocks: blocks.filter((b) => b.code.trim()).slice(0, 5) };
 }
 
+const THINK_DOTS = ['.', '..', '...'];
+function thinkingEmbed(frame = 1) {
+  return new EmbedBuilder()
+    .setColor(COLOR)
+    .setDescription('\u258D  **Thinking' + THINK_DOTS[frame % 3] + '**\n-# Aeza AI is working on it')
+    .setFooter({ text: 'Aeza AI' });
+}
+
 const fmtNum = (n) => (n === null ? '\u221E' : n.toLocaleString('en-US'));
 
 export async function startAIBot({ dataDir = './data' } = {}) {
@@ -559,11 +567,34 @@ export async function startAIBot({ dataDir = './data' } = {}) {
 
     await enqueue(message.channelId, async () => {
       const chan = message.channel;
-      const typing = setInterval(() => { chan.sendTyping().catch(() => {}); }, 8000);
-      let ok = false;
+
+      let thinking = null;
+      let dotTimer = null;
+      const stopThinking = () => {
+        if (dotTimer) { clearInterval(dotTimer); dotTimer = null; }
+      };
 
       try {
         await chan.sendTyping().catch(() => {});
+        thinking = await chan.send({ embeds: [thinkingEmbed(1)] }).catch(() => null);
+        if (thinking) {
+          let frame = 1;
+          dotTimer = setInterval(() => {
+            frame += 1;
+            thinking.edit({ embeds: [thinkingEmbed(frame)] }).catch(() => {});
+          }, 1100);
+          dotTimer.unref?.();
+        }
+        const deliver = async (body) => {
+          stopThinking();
+          if (thinking) {
+            const target = thinking;
+            thinking = null;
+            const ok = await target.edit({ ...body, embeds: [] }).then(() => true).catch(() => false);
+            if (ok) return;
+          }
+          await message.reply(body).catch(async () => { await chan.send(body).catch(() => {}); });
+        };
         const hist = history.get(message.channelId) || [];
 
         let answer = '';
@@ -609,22 +640,29 @@ export async function startAIBot({ dataDir = './data' } = {}) {
           for (let i = 0; i < chunks.length; i++) {
             const isLast = i === chunks.length - 1;
             const body = isLast ? payload(chunks[i]) : { content: chunks[i], allowedMentions: { repliedUser: false } };
-            await message.reply(body).catch(async () => { await chan.send(body).catch(() => {}); });
+            await deliver(body);
           }
         } else if (!outFiles.length) {
-          await message.reply({ content: answer.slice(0, 1900), allowedMentions: { repliedUser: false } }).catch(() => {});
+          await deliver({ content: answer.slice(0, 1900), allowedMentions: { repliedUser: false } });
         } else {
-          await message.reply(payload('')).catch(async () => { await chan.send(payload('')).catch(() => {}); });
+          await deliver(payload(''));
         }
 
         if (!unlimited) store.spend(message.author.id, COST);
-        ok = true;
+        stopThinking();
       } catch (err) {
         console.error('[ai] answer failed:', err.message);
-        await chan.send('\u26A0\uFE0F Model hiccup \u2014 nothing was charged, send it again.').catch(() => {});
+        stopThinking();
+        const errText = '\u26A0\uFE0F Model hiccup \u2014 nothing was charged, send it again.';
+        if (thinking) {
+          const target = thinking;
+          thinking = null;
+          await target.edit({ content: errText, embeds: [] }).catch(async () => { await chan.send(errText).catch(() => {}); });
+        } else {
+          await chan.send(errText).catch(() => {});
+        }
       } finally {
-        clearInterval(typing);
-        if (!ok) { /* no charge */ }
+        stopThinking();
       }
     });
   }
