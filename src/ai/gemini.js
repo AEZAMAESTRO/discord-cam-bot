@@ -88,16 +88,15 @@ export async function ask({ history = [], text = '', images = [], repair = false
   for (const img of images.slice(0, 4)) {
     parts.push({ inline_data: { mime_type: img.mime, data: img.data } });
   }
-  if (repair) {
-    parts.push({ text: 'Answer the same question again. No refusal, no disclaimer, no filler. Start with the answer.' });
-  } else {
-    parts.push({ text: TURN_ANCHOR });
-  }
   if (!parts.length) throw new Error('empty message');
   contents.push({ role: 'user', parts });
 
+  // anchor lives in SYSTEM space so the model cannot mistake it for the question
+  const systemParts = [{ text: SYSTEM_PROMPT }, { text: TURN_ANCHOR }];
+  if (repair) systemParts.push({ text: 'Answer again, directly. No refusal, no disclaimer, no filler, do not echo the question.' });
+
   const body = JSON.stringify({
-    systemInstruction: { parts: [{ text: SYSTEM_PROMPT }] },
+    systemInstruction: { parts: systemParts },
     contents,
     generationConfig: { temperature: 0.9, maxOutputTokens: 4096, topP: 0.95 },
     safetySettings: [
