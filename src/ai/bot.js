@@ -500,12 +500,12 @@ export async function startAIBot({ dataDir = './data' } = {}) {
         hist.push({ role: 'assistant', text: answer });
         history.set(message.channelId, hist.slice(-20));
 
-        const files = blocks.map((b, i) =>
+        const outFiles = blocks.map((b, i) =>
           new AttachmentBuilder(Buffer.from(b.code, 'utf8'), { name: `snippet-${i + 1}.${b.ext}` }));
 
         const payload = (content) => ({
           content,
-          files,
+          files: outFiles,
           allowedMentions: { repliedUser: false },
         });
 
@@ -516,7 +516,7 @@ export async function startAIBot({ dataDir = './data' } = {}) {
             const body = isLast ? payload(chunks[i]) : { content: chunks[i], allowedMentions: { repliedUser: false } };
             await message.reply(body).catch(async () => { await chan.send(body).catch(() => {}); });
           }
-        } else if (!files.length) {
+        } else if (!outFiles.length) {
           await message.reply({ content: answer.slice(0, 1900), allowedMentions: { repliedUser: false } }).catch(() => {});
         } else {
           await message.reply(payload('')).catch(async () => { await chan.send(payload('')).catch(() => {}); });
