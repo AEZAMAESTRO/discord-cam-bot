@@ -588,49 +588,43 @@ export async function startAIBot({ dataDir = './data' } = {}) {
     await enqueue(message.channelId, async () => {
       const chan = message.channel;
 
-      let thinking = null;
-      let dotTimer = null;
+      let live = null;
       let stopped = false;
       let inflight = Promise.resolve();
       let editBusy = false;
+      let lastEdit = 0;
 
-      const stopThinking = () => {
-        stopped = true;
-        if (dotTimer) { clearInterval(dotTimer); dotTimer = null; }
+      const CARET = '\u258D';
+      const stopThinking = () => { stopped = true; };
+
+      const onPartial = (text) => {
+        if (!live || stopped || editBusy || edits >= MAX_EDITS) return;
+        const now = Date.now();
+        if (now - lastEdit < 1200) return;
+        edits += 1;
+        lastEdit = now;
+        editBusy = true;
+        const body = text.slice(0, 1880).replace(/\s+$/, '') + CARET;
+        const target = live;
+        inflight = target.edit({ content: body }).catch(() => {}).finally(() => { editBusy = false; });
       };
 
       try {
         await chan.sendTyping().catch(() => {});
-        thinking = await chan.send({ embeds: [thinkingEmbed(1)] }).catch(() => null);
-        if (thinking) {
-          let frame = 1;
-          dotTimer = setInterval(() => {
-            // one edit at a time: never queue a backlog
-            if (stopped || !thinking || editBusy) return;
-            editBusy = true;
-            frame += 1;
-            const target = thinking;
-            inflight = target.edit({ embeds: [thinkingEmbed(frame)] })
-              .catch(() => {})
-              .finally(() => { editBusy = false; });
-          }, 1200);
-          dotTimer.unref?.();
-        }
+        live = await chan.send({ content: CARET }).catch(() => null);
 
         const deliver = async (body) => {
           stopThinking();
-          if (thinking) {
-            const target = thinking;
-            thinking = null;
-            // wait out the single in-flight edit, but never longer than 8s
+          if (live) {
+            const target = live;
+            live = null;
             await Promise.race([inflight, new Promise((r) => setTimeout(r, 8000))]);
-            let ok = await target.edit({ ...body, embeds: [] }).then(() => true).catch(() => false);
-            if (!ok) {
-              await new Promise((r) => setTimeout(r, 400));
+            let ok = false;
+            for (let attempt = 0; attempt < 3 && !ok; attempt++) {
               ok = await target.edit({ ...body, embeds: [] }).then(() => true).catch(() => false);
+              if (!ok) await new Promise((r) => setTimeout(r, 1200 * (attempt + 1)));
             }
             if (ok) return;
-            // still failing: reply and drop the orphaned thinking card
             await message.reply(body).catch(async () => { await chan.send(body).catch(() => {}); });
             await target.delete().catch(() => {});
             return;
@@ -643,7 +637,7 @@ export async function startAIBot({ dataDir = './data' } = {}) {
         let lastErr = null;
         for (let attempt = 0; attempt < 2 && !answer; attempt++) {
           try {
-            answer = await ask({ history: hist, text, images, files, context: fullContext });
+            answer = await ask({ history: hist, text, images, files, context: fullContext, onPartial });
           } catch (err) {
             lastErr = err;
             await new Promise((r) => setTimeout(r, 900));
@@ -696,9 +690,9 @@ export async function startAIBot({ dataDir = './data' } = {}) {
         console.error('[ai] answer failed:', err.message);
         stopThinking();
         const errText = '\u26A0\uFE0F Model hiccup \u2014 nothing was charged, send it again.';
-        if (thinking) {
-          const target = thinking;
-          thinking = null;
+        if (live) {
+          const target = live;
+          live = null;
           await target.edit({ content: errText, embeds: [] }).catch(async () => { await chan.send(errText).catch(() => {}); });
         } else {
           await chan.send(errText).catch(() => {});
