@@ -182,60 +182,92 @@ def scene_rules():
         y += 185
     return img
 
-# ------------------------------------------------ chat scenario
-BUB_MAXW = 690
-LH = 46
+# ------------------------------------------------ chat scenario (Discord look)
+DISCORD_BG = (49, 51, 56)
+DISCORD_HDR = (43, 45, 49)
+DISCORD_TEXT = (219, 222, 225)
+DISCORD_NAME = (242, 243, 245)
+DISCORD_TS = (148, 155, 164)
+BOT_NAME = (124, 139, 255)
+F_NAME = font("seguisb.ttf", 34)
+F_TS = font("segoeui.ttf", 26)
+F_TEXT = font("segoeui.ttf", 36)
+LH = 48
+TEXT_W = 830
+ROW_X = 70
+AV = 52
 
-def bubble_size(d, text):
-    lines = wrap(d, text, F_CHAT, BUB_MAXW)
-    return 52 + LH * len(lines), lines
+def user_avatar(size, letter="A"):
+    im = Image.new("RGBA", (size, size), (0, 0, 0, 0))
+    d = ImageDraw.Draw(im)
+    d.ellipse([0, 0, size, size], fill=(88, 101, 242, 255))
+    fnt = font("seguisb.ttf", int(size * 0.5))
+    box = d.textbbox((0, 0), letter, font=fnt)
+    d.text(((size - (box[2]-box[0]))/2 - box[0], (size - (box[3]-box[1]))/2 - box[1]),
+           letter, font=fnt, fill=(255, 255, 255))
+    return im
 
-def draw_bubble(d, y, text, mine):
-    h, lines = bubble_size(d, text)
-    wpx = max(d.textlength(l, font=F_CHAT) for l in lines) + 56
-    if mine:
-        x1 = W - 110
-        x0 = x1 - wpx
-    else:
-        x0 = 110
-        x1 = x0 + wpx
-    d.rounded_rectangle([x0, y, x1, y + h], radius=24,
-                        fill=(BUBBLE if mine else BOTBG), outline=(58, 62, 74), width=2)
-    for i, l in enumerate(lines):
-        d.text((x0 + 26, y + 24 + i * LH), l, font=F_CHAT, fill=TEXT)
-    return h
+def msg_lines(d, text):
+    return wrap(d, text, F_TEXT, TEXT_W)
+
+def draw_message(img, y, who, text):
+    d = ImageDraw.Draw(img)
+    lines = msg_lines(d, text)
+    av = avatar_img(AV) if who == "bot" else user_avatar(AV, "Y")
+    if av:
+        img.alpha_composite(av, (ROW_X, y))
+    name = "Aeza AI" if who == "bot" else "you"
+    nc = BOT_NAME if who == "bot" else DISCORD_NAME
+    d.text((ROW_X + AV + 26, y - 2), name, font=F_NAME, fill=nc)
+    d.text((ROW_X + AV + 26 + d.textlength(name, font=F_NAME) + 18, y + 6),
+           "Today at 10:42", font=F_TS, fill=DISCORD_TS)
+    ty = y + 46
+    for line in lines:
+        d.text((ROW_X + AV + 26, ty), line, font=F_TEXT, fill=DISCORD_TEXT)
+        ty += LH
+    return max(ty - y + 8, 46 + LH * len(lines)) + 26
+
+def draw_typing(img, y):
+    d = ImageDraw.Draw(img)
+    av = avatar_img(AV)
+    if av:
+        img.alpha_composite(av, (ROW_X, y))
+    d.text((ROW_X + AV + 26, y - 2), "Aeza AI", font=F_NAME, fill=BOT_NAME)
+    d.text((ROW_X + AV + 26 + d.textlength("Aeza AI", font=F_NAME) + 18, y + 6),
+           "is typing...", font=F_TS, fill=DISCORD_TS)
+    for i in range(3):
+        cx = ROW_X + AV + 30 + i * 30
+        d.ellipse([cx, y + 52, cx + 13, y + 65], fill=(150, 158, 170, 255))
+    return 46 + 40 + 26
 
 def scene_chat(conv):
-    img = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+    img = Image.new("RGBA", (W, H), DISCORD_BG + (255,))
     d = ImageDraw.Draw(img)
-    av = avatar_img(76)
-    hx, hy = 78, 280
-    d.ellipse([hx - 6, hy - 6, hx + 76 + 6, hy + 76 + 6], fill=(*ACCENT, 255))
-    if av: img.alpha_composite(av, (hx, hy))
-    d.text((hx + 100, hy + 4), "ai-yourname", font=F_H2, fill=TEXT)
-    d.text((hx + 100, hy + 64), "only you + the bot", font=F_SMALL, fill=MUTED)
-    d.line([60, 400, W - 60, 400], fill=(46, 50, 62, 255), width=2)
+    # channel header
+    d.rectangle([0, 0, W, 132], fill=DISCORD_HDR)
+    d.line([0, 132, W, 132], fill=(30, 31, 34, 255), width=2)
+    d.text((70, 44), "#", font=F_H2, fill=DISCORD_TS)
+    d.text((118, 44), "ai-yourname", font=F_H2, fill=DISCORD_TEXT)
+    # small lock + members hint
+    d.text((70, 108), "only you + the bot", font=F_TS, fill=DISCORD_TS)
 
-    # keep only what fits on screen (older messages scroll away)
-    fits, total_h = [], 0
+    # keep only what fits (older messages scroll away)
+    used, keeps = 0, []
     for item in reversed(conv):
-        h = (52 + LH) if item[0] == "typing" else bubble_size(d, item[1])[0]
-        if total_h + h + 22 > 1320:
+        who, text = item
+        h = (46 + 40 + 26) if who == "typing" else (46 + LH * len(msg_lines(d, text)) + 26)
+        if used + h > 1420:
             break
-        fits.append(item)
-        total_h += h + 22
-    fits.reverse()
+        used += h
+        keeps.append(item)
+    keeps.reverse()
 
-    y = 450
-    for who, text in fits:
+    y = 200
+    for who, text in keeps:
         if who == "typing":
-            d.rounded_rectangle([110, y, 110 + 200, y + 96], radius=24, fill=BOTBG, outline=(58, 62, 74), width=2)
-            for i in range(3):
-                cx = 158 + i * 46
-                d.ellipse([cx, y + 40, cx + 14, y + 54], fill=(150, 160, 180, 255))
-            y += 96 + 22
+            y += draw_typing(img, y)
         else:
-            y += draw_bubble(d, y, text, mine=(who == "me")) + 22
+            y += draw_message(img, y, who, text)
     return img
 
 def scene_end():
@@ -278,8 +310,8 @@ add(scene_rules, 4.5)
 conv = []
 for q, a in QA:
     conv.append(("me", q)); add(lambda c=list(conv): scene_chat(c), 2.4)
-    conv.append(("typing", "")); add(lambda c=list(conv): scene_chat(c), 1.3)
-    conv.append(("bot", a)); add(lambda c=list(conv): scene_chat(c), 4.3)
+    conv.append(("typing", "")); add(lambda c=list(conv): scene_chat(c), 1.5)
+    conv[-1] = ("bot", a); add(lambda c=list(conv): scene_chat(c), 4.3)
 
 add(scene_end, 4.5)
 
@@ -370,7 +402,7 @@ fade[-fout:] = np.linspace(1, 0, fout)
 mix *= fade
 
 peak = float(np.max(np.abs(mix))) or 1.0
-mix = np.clip(mix / peak * 0.72, -1, 1)
+mix = np.clip(mix / peak * 0.34, -1, 1)
 pcm = (mix * 32767).astype(np.int16)
 
 with wave.open("tools/soundtrack.wav", "wb") as w:
