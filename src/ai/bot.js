@@ -16,6 +16,9 @@ import { AIStore } from './store.js';
 import { AI_COMMANDS, buildHelpEmbed } from './commands.js';
 import { ask, splitMessage } from './gemini.js';
 import { buildInfoEmbeds } from './info.js';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import fs from 'node:fs';
 
 const OWNER_ID = process.env.AI_OWNER_ID || '';
 const IDLE_MS = Number(process.env.AI_IDLE_HOURS || 24) * 3600_000;
@@ -266,6 +269,27 @@ export async function startAIBot({ dataDir = './data' } = {}) {
           ? 'Balance: **∞ unlimited**'
           : `Balance: **${fmtNum(bal)}** AezaTokens\nEach answer costs **${fmtNum(COST)}** → ~**${Math.floor(bal / COST)}** answers left.`)],
       flags: MessageFlags.Ephemeral,
+    });
+  }
+
+  const VIDEO_PATH = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', '..', 'public', 'aeza-ai-guide.mp4');
+
+  async function handleSendVideo(interaction) {
+    if (!isController(interaction.user, interaction.guild)) {
+      return interaction.reply({ content: 'Controllers only.', flags: MessageFlags.Ephemeral });
+    }
+    if (!fs.existsSync(VIDEO_PATH)) {
+      return interaction.reply({ content: 'Video file missing on the server.', flags: MessageFlags.Ephemeral });
+    }
+    const file = new AttachmentBuilder(VIDEO_PATH, {
+      name: 'aeza-ai-guide.mp4',
+      description: 'Aeza AI - how it works (user side)',
+    });
+    return interaction.reply({
+      content:
+        '**Aeza AI - how it works (50s, no sound)**\n' +
+        '`/start` in this channel to open your private chat - `/atokens` for your balance - `/sendinfo` for the full written guide.',
+      files: [file],
     });
   }
 
@@ -523,6 +547,7 @@ export async function startAIBot({ dataDir = './data' } = {}) {
         case 'reset': return await handleReset(interaction);
         case 'endchat': return await handleEnd(interaction);
         case 'aiinfo': return await handleInfo(interaction);
+        case 'sendvideo': return await handleSendVideo(interaction);
         case 'sendinfo': return await handleSendInfo(interaction);
         case 'aihelp': return interaction.reply({ embeds: [buildHelpEmbed()], flags: MessageFlags.Ephemeral });
       }

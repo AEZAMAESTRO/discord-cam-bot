@@ -6,3 +6,5 @@ test/.tmpdata*
 npm-debug.log*
 *.log
 .DS_Store
+frames/
+tools/*.mp4
