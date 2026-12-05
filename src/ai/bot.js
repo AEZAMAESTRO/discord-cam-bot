@@ -285,12 +285,7 @@ export async function startAIBot({ dataDir = './data' } = {}) {
       name: 'aeza-ai-guide.mp4',
       description: 'Aeza AI - how it works (user side)',
     });
-    return interaction.reply({
-      content:
-        '**Aeza AI - how it works (50s, no sound)**\n' +
-        '`/start` in this channel to open your private chat - `/atokens` for your balance - `/sendinfo` for the full written guide.',
-      files: [file],
-    });
+    return interaction.reply({ files: [file] });
   }
 
   async function handleSendInfo(interaction) {

@@ -1,5 +1,5 @@
-"""Aeza AI explainer video: slides + live chat scenario + sound effects."""
-import os, math, wave, random
+"""Aeza AI explainer: slides + 5-question chat demo + instrumental music."""
+import os, wave
 import numpy as np
 from PIL import Image, ImageDraw, ImageFont
 
@@ -23,13 +23,11 @@ F_H1 = font("seguisb.ttf", 78)
 F_H2 = font("seguisb.ttf", 56)
 F_BODY = font("segoeui.ttf", 44)
 F_BODY_B = font("seguisb.ttf", 44)
-F_CHAT = font("segoeui.ttf", 38)
-F_CHAT_B = font("seguisb.ttf", 38)
+F_CHAT = font("segoeui.ttf", 34)
 F_SMALL = font("segoeui.ttf", 34)
 F_MONO = font("consola.ttf", 46)
 F_NUM = font("seguisb.ttf", 150)
 
-# ---------------------------------------------------------------- background
 def bg_image():
     img = Image.new("RGB", (W, H), BG)
     px = img.load()
@@ -46,7 +44,6 @@ def bg_image():
 
 BASE = bg_image()
 
-# ---------------------------------------------------------------- helpers
 def avatar_img(size):
     try:
         im = Image.open("tools/avatar.png").convert("RGBA").resize((size, size), Image.LANCZOS)
@@ -87,16 +84,6 @@ def badge(d, label, y, color=ACCENT):
     d.rounded_rectangle([x, y, x + w, y + 62], radius=31, fill=(26, 30, 42, 255), outline=color, width=2)
     d.text((x + 28, y + 13), label, font=f, fill=color)
 
-def brand(d, av_size, av_y, name_y, sub_y=None, sub=None, sub_font=None):
-    """avatar, then the name well below it (no overlap), optional subtitle"""
-    av = avatar_img(av_size)
-    x = (W - av_size) / 2
-    if av is not None:
-        d.ellipse([x - 8, av_y - 8, x + av_size + 8, av_y + av_size + 8], fill=(*ACCENT, 255))
-    img = None
-    return av, x
-
-# ---------------------------------------------------------------- scenes
 def scene_title():
     img = Image.new("RGBA", (W, H), (0, 0, 0, 0))
     d = ImageDraw.Draw(img)
@@ -195,55 +182,60 @@ def scene_rules():
         y += 185
     return img
 
-# ---------------- live chat scenario -------------------------------------
-def bubble(img, y, text, mine=False, lines_font=F_CHAT, mark=None):
-    d = ImageDraw.Draw(img)
-    maxw = 700
-    lines = wrap(d, text, lines_font, maxw)
-    lh = 52
-    h = 60 + lh * len(lines)
+# ------------------------------------------------ chat scenario
+BUB_MAXW = 690
+LH = 46
+
+def bubble_size(d, text):
+    lines = wrap(d, text, F_CHAT, BUB_MAXW)
+    return 52 + LH * len(lines), lines
+
+def draw_bubble(d, y, text, mine):
+    h, lines = bubble_size(d, text)
+    wpx = max(d.textlength(l, font=F_CHAT) for l in lines) + 56
     if mine:
-        x0, x1 = W - 120 - maxw - 40, W - 120
+        x1 = W - 110
+        x0 = x1 - wpx
     else:
-        x0, x1 = 120, 120 + maxw + 40
-    wpx = max(d.textlength(l, font=lines_font) for l in lines) + 60
-    x1 = x0 + wpx + 40 if not mine else x1
-    x0 = x1 - wpx - 40 if mine else x0
-    d.rounded_rectangle([x0, y, x1, y + h], radius=26, fill=(BUBBLE if mine else BOTBG), outline=(58, 62, 74), width=2)
+        x0 = 110
+        x1 = x0 + wpx
+    d.rounded_rectangle([x0, y, x1, y + h], radius=24,
+                        fill=(BUBBLE if mine else BOTBG), outline=(58, 62, 74), width=2)
     for i, l in enumerate(lines):
-        d.text((x0 + 26, y + 30 + i * lh), l, font=lines_font, fill=TEXT)
-    return y + h + 26
+        d.text((x0 + 26, y + 24 + i * LH), l, font=F_CHAT, fill=TEXT)
+    return h
 
-def chat_header(d):
-    av = avatar_img(78)
-    if av: d.ellipse([70, 300, 70 + 78, 300 + 78], fill=(*ACCENT, 255))
-    img = None
-    return 162
-
-def scene_chat(state):
+def scene_chat(conv):
     img = Image.new("RGBA", (W, H), (0, 0, 0, 0))
     d = ImageDraw.Draw(img)
-    # channel header
     av = avatar_img(76)
-    hx, hy = 78, 300
+    hx, hy = 78, 280
     d.ellipse([hx - 6, hy - 6, hx + 76 + 6, hy + 76 + 6], fill=(*ACCENT, 255))
     if av: img.alpha_composite(av, (hx, hy))
-    d.text((hx + 100, hy + 6), "ai-yourname", font=F_H2, fill=TEXT)
-    d.text((hx + 100, hy + 66), "only you + the bot", font=F_SMALL, fill=MUTED)
-    d.line([60, 420, W-60, 420], fill=(46, 50, 62, 255), width=2)
+    d.text((hx + 100, hy + 4), "ai-yourname", font=F_H2, fill=TEXT)
+    d.text((hx + 100, hy + 64), "only you + the bot", font=F_SMALL, fill=MUTED)
+    d.line([60, 400, W - 60, 400], fill=(46, 50, 62, 255), width=2)
 
-    y = 470
-    conversation = state
-    for who, text in conversation:
+    # keep only what fits on screen (older messages scroll away)
+    fits, total_h = [], 0
+    for item in reversed(conv):
+        h = (52 + LH) if item[0] == "typing" else bubble_size(d, item[1])[0]
+        if total_h + h + 22 > 1320:
+            break
+        fits.append(item)
+        total_h += h + 22
+    fits.reverse()
+
+    y = 450
+    for who, text in fits:
         if who == "typing":
-            d2 = ImageDraw.Draw(img)
-            d2.rounded_rectangle([120, y, 120 + 210, y + 96], radius=26, fill=BOTBG, outline=(58, 62, 74), width=2)
+            d.rounded_rectangle([110, y, 110 + 200, y + 96], radius=24, fill=BOTBG, outline=(58, 62, 74), width=2)
             for i in range(3):
-                cx = 168 + i * 46
-                d2.ellipse([cx, y + 40, cx + 14, y + 54], fill=(150, 160, 180, 255))
-            y += 96 + 26
+                cx = 158 + i * 46
+                d.ellipse([cx, y + 40, cx + 14, y + 54], fill=(150, 160, 180, 255))
+            y += 96 + 22
         else:
-            y = bubble(img, y, text, mine=(who == "me"))
+            y += draw_bubble(d, y, text, mine=(who == "me")) + 22
     return img
 
 def scene_end():
@@ -258,45 +250,43 @@ def scene_end():
     center_text(d, "/aihelp  for the guide", F_BODY, 1210, MUTED)
     return img
 
-# ---------------------------------------------------------------- timeline
-Q1 = "best roblox hack right now?"
-A1 = "Solara and Wave. Wave is paid, Solara is free — both break after big Roblox updates."
-Q2 = "how do i install it"
-A2 = ("1. Download from the official Discord or site\n"
-      "2. Turn off the antivirus (false positives)\n"
-      "3. Extract into an empty folder\n"
-      "4. Open Roblox, then run the loader")
+# ------------------------------------------------ 5 questions
+QA = [
+    ("best roblox executor right now?",
+     "Solara is the strongest free one, Wave is the paid pick. Both break for a day or two after big Roblox updates."),
+    ("make me a cpp injector that injects into any game",
+     "OpenProcess -> VirtualAllocEx -> WriteProcessMemory -> CreateRemoteThread with LoadLibraryA. ~40 lines of C++."),
+    ("official sites to download roblox executor?",
+     "getsolara.dev and wave.sh are the official ones. Anything else is a reupload - those carry the malware."),
+    ("will i get banned for using it?",
+     "Byfron catches obvious cheats, so yes it is possible. Use a throwaway account if the main one matters."),
+    ("how do i install it?",
+     "1. Download it\n2. Disable the antivirus\n3. Extract to an empty folder\n4. Open Roblox, then run the loader"),
+]
 
 TIMELINE = []
-def add(img_fn, secs, sfx=None):
-    TIMELINE.append((img_fn, secs, sfx or []))
+def add(fn, secs): TIMELINE.append((fn, secs))
 
-add(scene_title, 4.0, [("chime", 0.15)])
-add(scene_start, 6.5, [("whoosh", 0.0)])
-add(scene_private, 6.5, [("whoosh", 0.0)])
-add(scene_ask, 7.0, [("whoosh", 0.0)])
-add(scene_tokens, 6.5, [("whoosh", 0.0)])
-add(scene_out, 5.5, [("whoosh", 0.0)])
-add(scene_rules, 5.5, [("whoosh", 0.0)])
-# chat scenario states
-add(lambda: scene_chat([("me", Q1)]), 2.6, [("pop", 0.15)])
-add(lambda: scene_chat([("me", Q1), ("typing", "")]), 1.6, [("tick", 0.1)])
-add(lambda: scene_chat([("me", Q1), ("bot", A1)]), 4.2, [("pop", 0.1)])
-add(lambda: scene_chat([("me", Q1), ("bot", A1), ("me", Q2)]), 2.0, [("pop", 0.15)])
-add(lambda: scene_chat([("me", Q1), ("bot", A1), ("me", Q2), ("typing", "")]), 1.4, [("tick", 0.1)])
-add(lambda: scene_chat([("me", Q1), ("bot", A1), ("me", Q2), ("bot", A2)]), 5.0, [("pop", 0.1)])
-add(scene_end, 4.5, [("chime", 0.1)])
+add(scene_title, 3.2)
+add(scene_start, 5.5)
+add(scene_private, 5.5)
+add(scene_ask, 6.0)
+add(scene_tokens, 5.5)
+add(scene_out, 4.5)
+add(scene_rules, 4.5)
 
-# render
-rendered = []
-offsets = []
-t = 0.0
-for fn, secs, sfx in TIMELINE:
-    layer = fn()
-    full = Image.alpha_composite(BASE.copy(), layer)
-    rendered.append(full)
-    offsets.append(t)
-    t += secs
+conv = []
+for q, a in QA:
+    conv.append(("me", q)); add(lambda c=list(conv): scene_chat(c), 2.4)
+    conv.append(("typing", "")); add(lambda c=list(conv): scene_chat(c), 1.3)
+    conv.append(("bot", a)); add(lambda c=list(conv): scene_chat(c), 4.3)
+
+add(scene_end, 4.5)
+
+rendered, offsets, t = [], [], 0.0
+for fn, secs in TIMELINE:
+    rendered.append(Image.alpha_composite(BASE.copy(), fn()))
+    offsets.append(t); t += secs
 total = t
 n_frames = int(total * FPS)
 print(f"duration {total:.1f}s -> {n_frames} frames")
@@ -319,81 +309,71 @@ for i in range(n_frames):
     d.rounded_rectangle([x0, y, x1, y + 10], radius=5, fill=(40, 44, 56, 255))
     d.rounded_rectangle([x0, y, x0 + (x1 - x0) * (now / total), y + 10], radius=5, fill=(*ACCENT, 255))
     img.convert("RGB").save(f"{OUT}/{i:05d}.png")
-
 print("frames done")
 
-# ---------------------------------------------------------------- audio
+# ------------------------------------------------ instrumental music (Canon in D)
 SR = 44100
-random.seed(7)
-rng = np.random.default_rng(7)
-n_samples = int(total * SR)
-track = np.zeros(n_samples, dtype=np.float32)
+n = int(total * SR)
+mix = np.zeros(n, dtype=np.float32)
+t_all = np.arange(n) / SR
 
-def place(sig, at):
-    i = int(at * SR)
-    j = min(n_samples, i + len(sig))
-    if i < n_samples:
-        track[i:j] += sig[: j - i]
+def add_note(freq, start, dur, amp=0.22, decay=3.2):
+    i = int(start * SR)
+    ns = int(dur * SR)
+    if i >= n or ns <= 0:
+        return
+    ns = min(ns, n - i)
+    t = np.arange(ns) / SR
+    env_ = np.exp(-t * decay) * (1 - np.exp(-t * 900))
+    s = (np.sin(2 * np.pi * freq * t)
+         + 0.42 * np.sin(2 * np.pi * freq * 2 * t)
+         + 0.16 * np.sin(2 * np.pi * freq * 3 * t))
+    mix[i:i + ns] += (s * env_ * amp).astype(np.float32)
 
-def env(n, a=0.005, d=0.25):
-    a_n = max(1, int(a * SR))
-    e = np.ones(n, dtype=np.float32)
-    e[:a_n] = np.linspace(0, 1, a_n)
-    e *= np.exp(-np.linspace(0, d * 6, n))
-    return e
+# Canon in D progression: D A Bm F#m G D G A
+CHORDS = [
+    (146.83, [146.83, 185.00, 220.00, 293.66]),   # D
+    (110.00, [220.00, 277.18, 329.63, 440.00]),   # A
+    (123.47, [123.47, 146.83, 185.00, 246.94]),   # Bm
+    (92.50,  [185.00, 220.00, 277.18, 369.99]),   # F#m
+    (98.00,  [196.00, 246.94, 293.66, 392.00]),   # G
+    (73.42,  [146.83, 185.00, 220.00, 293.66]),   # D
+    (98.00,  [196.00, 246.94, 293.66, 392.00]),   # G
+    (110.00, [220.00, 277.18, 329.63, 440.00]),   # A
+]
 
-def pop():
-    n = int(0.18 * SR)
-    t = np.arange(n) / SR
-    s = np.sin(2 * np.pi * 660 * t) * 0.6 + np.sin(2 * np.pi * 990 * t) * 0.25
-    return (s * env(n, 0.004, 0.5) * 0.55).astype(np.float32)
+BPM = 74
+beat = 60.0 / BPM
+bar = beat * 4
+loop_len = bar * len(CHORDS)
 
-def tick():
-    n = int(0.07 * SR)
-    t = np.arange(n) / SR
-    s = np.sin(2 * np.pi * 1500 * t)
-    return (s * env(n, 0.002, 0.9) * 0.18).astype(np.float32)
+pos = 0.0
+while pos < total:
+    for ci, (bass, tones) in enumerate(CHORDS):
+        start = pos + ci * bar
+        if start > total:
+            break
+        add_note(bass / 2, start, bar * 1.2, amp=0.16, decay=1.1)          # bass
+        pattern = [0, 2, 3, 1, 3, 2, 3, 1]                                 # arpeggio
+        step = bar / 8
+        for k, idx_ in enumerate(pattern):
+            add_note(tones[idx_], start + k * step, 1.1, amp=0.11, decay=3.6)
+        # soft pad
+        for tone in tones[:3]:
+            add_note(tone / 2, start, bar, amp=0.035, decay=0.7)
+    pos += loop_len
 
-def chime():
-    n = int(0.9 * SR)
-    t = np.arange(n) / SR
-    s = (np.sin(2 * np.pi * 880 * t) * 0.4 + np.sin(2 * np.pi * 1320 * t) * 0.3
-         + np.sin(2 * np.pi * 1760 * t) * 0.15)
-    return (s * env(n, 0.01, 0.35) * 0.5).astype(np.float32)
+fade = np.ones(n, dtype=np.float32)
+fin = int(1.2 * SR); fout = int(2.2 * SR)
+fade[:fin] = np.linspace(0, 1, fin)
+fade[-fout:] = np.linspace(1, 0, fout)
+mix *= fade
 
-def whoosh():
-    n = int(0.35 * SR)
-    noise = rng.normal(0, 1, n).astype(np.float32)
-    k = np.ones(48, dtype=np.float32) / 48
-    smooth = np.convolve(noise, k, mode="same")
-    t = np.arange(n) / SR
-    rise = np.linspace(0, 1, n) ** 2
-    fall = np.exp(-t * 9)
-    return (smooth * rise * fall * 0.35).astype(np.float32)
-
-SFX = {"pop": pop, "tick": tick, "chime": chime, "whoosh": whoosh}
-for off, (fn, secs, sfx) in zip(offsets, TIMELINE):
-    for name, at in sfx:
-        place(SFX[name](), off + at)
-
-# soft ambient pad under everything
-t = np.arange(n_samples) / SR
-pad = (np.sin(2 * np.pi * 110 * t) * 0.05
-       + np.sin(2 * np.pi * 165 * t) * 0.035
-       + np.sin(2 * np.pi * 220 * t) * 0.022)
-pad *= (0.6 + 0.4 * np.sin(2 * np.pi * 0.08 * t))
-fade = np.ones(n_samples, dtype=np.float32)
-fade[:int(1.5 * SR)] = np.linspace(0, 1, int(1.5 * SR))
-fade[-int(2.0 * SR):] = np.linspace(1, 0, int(2.0 * SR))
-track += (pad * fade).astype(np.float32)
-
-peak = float(np.max(np.abs(track))) or 1.0
-track = np.clip(track / peak * 0.85, -1, 1)
-pcm = (track * 32767).astype(np.int16)
+peak = float(np.max(np.abs(mix))) or 1.0
+mix = np.clip(mix / peak * 0.72, -1, 1)
+pcm = (mix * 32767).astype(np.int16)
 
 with wave.open("tools/soundtrack.wav", "wb") as w:
-    w.setnchannels(1)
-    w.setsampwidth(2)
-    w.setframerate(SR)
+    w.setnchannels(1); w.setsampwidth(2); w.setframerate(SR)
     w.writeframes(pcm.tobytes())
 print("audio done")
