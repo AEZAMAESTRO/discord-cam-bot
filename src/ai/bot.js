@@ -90,6 +90,21 @@ const LANG_EXT = {
   batch: 'bat', bat: 'bat', cmd: 'bat', ini: 'ini', env: 'env', diff: 'diff',
 };
 
+function looksLikeBareCode(body) {
+  const lines = body.split('\n').filter((l) => l.trim());
+  if (lines.length < 8) return false;
+  const codey = lines.filter((l) => /[{};=<>()]|^\s{2,}\S|^#|^import |^def |^function |^const |^class /.test(l)).length;
+  return codey / lines.length > 0.5;
+}
+
+function guessExt(body) {
+  if (/^\s*(def |import |from \w+ import|class \w+.*:)/m.test(body)) return 'py';
+  if (/\b(const |let |=>|function )/.test(body)) return 'js';
+  if (/\b(#include|std::|int main)/.test(body)) return 'cpp';
+  if (/\b(local |function \w+\(|end\b)/.test(body)) return 'lua';
+  return 'txt';
+}
+
 function pullCode(text) {
   const blocks = [];
   const stripped = String(text).replace(/```([\w+#.-]*)[ \t]*\r?\n?([\s\S]*?)```/g, (_m, lang, code) => {
@@ -97,7 +112,11 @@ function pullCode(text) {
     blocks.push({ ext: LANG_EXT[l] || 'txt', code: code.replace(/\s+$/, '') });
     return `\n\u200b_sent as \`.${LANG_EXT[l] || 'txt'}\` file_\n`;
   });
-  return { text: stripped.trim(), blocks: blocks.filter((b) => b.code.trim()).slice(0, 5) };
+  const kept = blocks.filter((b) => b.code.trim()).slice(0, 5);
+  if (!kept.length && looksLikeBareCode(stripped)) {
+    return { text: '\u200b_sent as file_', blocks: [{ ext: guessExt(stripped), code: stripped }] };
+  }
+  return { text: stripped.trim(), blocks: kept };
 }
 
 const THINK_DOTS = ['.', '..', '...'];
