@@ -584,51 +584,17 @@ export async function startAIBot({ dataDir = './data' } = {}) {
     }
 
 
-    const _t0 = Date.now();
     await enqueue(message.channelId, async () => {
       const chan = message.channel;
 
-      let live = null;
       let stopped = false;
-      let inflight = Promise.resolve();
-      let editBusy = false;
-      let lastEdit = 0;
-
-      const CARET = '\u200B';
       const stopThinking = () => { stopped = true; };
-
-      const onPartial = (text) => {
-        if (!live || stopped || editBusy || edits >= MAX_EDITS) return;
-        const now = Date.now();
-        if (now - lastEdit < 1200) return;
-        edits += 1;
-        lastEdit = now;
-        editBusy = true;
-        const body = text.slice(0, 1880);
-        const target = live;
-        inflight = target.edit({ content: body }).catch(() => {}).finally(() => { editBusy = false; });
-      };
 
       try {
         await chan.sendTyping().catch(() => {});
-        live = await chan.send({ content: CARET }).catch(() => null);
 
         const deliver = async (body) => {
           stopThinking();
-          if (live) {
-            const target = live;
-            live = null;
-            await Promise.race([inflight, new Promise((r) => setTimeout(r, 8000))]);
-            let ok = false;
-            for (let attempt = 0; attempt < 3 && !ok; attempt++) {
-              ok = await target.edit({ ...body, embeds: [] }).then(() => true).catch(() => false);
-              if (!ok) await new Promise((r) => setTimeout(r, 1200 * (attempt + 1)));
-            }
-            if (ok) return;
-            await message.reply(body).catch(async () => { await chan.send(body).catch(() => {}); });
-            await target.delete().catch(() => {});
-            return;
-          }
           await message.reply(body).catch(async () => { await chan.send(body).catch(() => {}); });
         };
         const hist = history.get(message.channelId) || [];
@@ -637,7 +603,7 @@ export async function startAIBot({ dataDir = './data' } = {}) {
         let lastErr = null;
         for (let attempt = 0; attempt < 2 && !answer; attempt++) {
           try {
-            answer = await ask({ history: hist, text, images, files, context: fullContext, onPartial });
+            answer = await ask({ history: hist, text, images, files, context: fullContext });
           } catch (err) {
             lastErr = err;
             await new Promise((r) => setTimeout(r, 900));
@@ -690,13 +656,7 @@ export async function startAIBot({ dataDir = './data' } = {}) {
         console.error('[ai] answer failed:', err.message);
         stopThinking();
         const errText = '\u26A0\uFE0F Model hiccup \u2014 nothing was charged, send it again.';
-        if (live) {
-          const target = live;
-          live = null;
-          await target.edit({ content: errText, embeds: [] }).catch(async () => { await chan.send(errText).catch(() => {}); });
-        } else {
-          await chan.send(errText).catch(() => {});
-        }
+        await message.reply({ content: errText, allowedMentions: { repliedUser: false } }).catch(async () => { await chan.send(errText).catch(() => {}); });
       } finally {
         stopThinking();
       }
